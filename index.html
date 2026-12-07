@@ -615,7 +615,22 @@
               tot.paid += map[k].paid;
               tot.credits += map[k].credits;
             });
-            teacherData = { map: map, total: tot };
+            // 全局去重口径：与顶部「续报整体数据」保持一致
+            var seenStu = {}, uniqStudents = 0;
+            rows.forEach(function (r) {
+              var n = String(r['学生姓名'] || '').trim();
+              if (n && !seenStu[n]) { seenStu[n] = 1; uniqStudents++; }
+            });
+            var uniqPaid = 0, uniqCredits = 0, uniqBuyers = 0;
+            Object.keys(paid).forEach(function (n) {
+              uniqPaid++;
+              uniqCredits += creditsOf(n);
+              if (buyers[n]) uniqBuyers++;
+            });
+            teacherData = {
+              map: map, total: tot,
+              unique: { paid: uniqPaid, credits: uniqCredits, students: uniqStudents, buyers: uniqBuyers }
+            };
             return teacherData;
           });
           return teacherPending;
@@ -652,8 +667,18 @@
             if (!tds || tds.length < 6) return;
             var name = (tds[0].textContent || '').trim();
             var isTotal = name.indexOf('合计') >= 0;
-            var d = isTotal ? teacherData.total : teacherData.map[name];
+            var d = isTotal
+              ? (teacherData.unique
+                  ? { paid: teacherData.unique.paid, credits: teacherData.unique.credits,
+                      total: teacherData.unique.students }
+                  : teacherData.total)
+              : teacherData.map[name];
             if (!d) return;
+            if (isTotal) {
+              var wantName = '合计（缴费按学员去重）';
+              var c0 = tds[0];
+              if ((c0.textContent || '').trim() !== wantName) c0.textContent = wantName;
+            }
             var cell = tds[4];
             // 已缴费人数：按报单「报名科目」口径覆盖 React 的值
             var wantNum = String(d.paid);
@@ -679,7 +704,8 @@
               cell.appendChild(tip);
             }
             // 留生率 = 已缴费（按科目口径）÷ 应续报人数
-            var idxTotal = Number(((tds[1].textContent || '').replace(/[^0-9.]/g, '')) || 0);
+            var idxTotal = Number(d.total || 0) ||
+              Number(((tds[1].textContent || '').replace(/[^0-9.]/g, '')) || 0);
             if (idxTotal > 0) {
               var rate = d.paid / idxTotal * 100;
               var ps = tds[5].querySelector('span.font-semibold');
