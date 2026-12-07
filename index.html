@@ -112,6 +112,34 @@
         }
         apply();
       })();
+
+      // 线上缴费数据一有新版本，自动触发页面刷新，无需等 30 秒轮询
+      (function () {
+        var lastSync = null;
+        function tick() {
+          fetch('./data/paid_students.json?t=' + Date.now(), { cache: 'no-store' })
+            .then(function (r) { return r.json() })
+            .then(function (d) {
+              if (!d || !d.syncedAt) return;
+              if (lastSync && d.syncedAt !== lastSync) {
+                var btn = Array.prototype.find.call(
+                  document.querySelectorAll('button'),
+                  function (b) { return (b.textContent || '').indexOf('刷新') >= 0 }
+                );
+                if (btn && !btn.disabled) {
+                  lastSync = d.syncedAt;
+                  btn.click();
+                  return;
+                }
+                return; // 按钮暂不可用，下一轮再试
+              }
+              lastSync = d.syncedAt;
+            })
+            .catch(function () {});
+        }
+        window.setInterval(tick, 8000);
+        tick();
+      })();
     </script>
   </body>
 </html>
