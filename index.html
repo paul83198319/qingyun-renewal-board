@@ -200,10 +200,10 @@
                   '<div class="s" id="qy-s2">按购票登记表去重</div></div>' +
                 '<div class="qy-ov-card qy-ov-3"><span class="i">缴</span>' +
                   '<div class="k">已缴费人数</div><div class="v" id="qy-v3">—</div>' +
-                  '<div class="s" id="qy-s3">微信「营销部」+「青云教育大家庭」</div></div>' +
+                  '<div class="s" id="qy-s3">已续报科次</div></div>' +
                 '<div class="qy-ov-card qy-ov-4"><span class="i">回</span>' +
                   '<div class="k">门票回款率</div><div class="v" id="qy-v4">—</div>' +
-                  '<div class="s" id="qy-s4">购票名单中的已缴费人数 / 总购票人数</div></div>' +
+                  '<div class="s" id="qy-s4">已续报科次 / 门票张数</div></div>' +
                 '<div class="qy-ov-card qy-ov-5"><span class="i">留</span>' +
                   '<div class="k">留生率</div><div class="v" id="qy-v5">—</div>' +
                   '<div class="s" id="qy-s5">缴费人数 / 学生总数</div></div>' +
@@ -248,12 +248,17 @@
               });
               var total = Object.keys(names).length;
 
-              var buyers = {}, amount = 0;
+              var buyers = {}, amount = 0, buyerCredits = {};
               (tk.buyers || []).forEach(function (b) {
                 var n = String(b.name || '').trim();
                 if (!names[n]) return;
                 buyers[n] = 1;
                 amount += Number(b.totalAmount || 0);
+                var c = 0;
+                (b.records || []).forEach(function (r) {
+                  c += Number(r.courseCount || 0);
+                });
+                buyerCredits[n] = c;
               });
               var buyerCount = Object.keys(buyers).length;
               var tickets = amount ? Math.round(amount / 29) : 0;
@@ -269,20 +274,28 @@
                 if (paid[n]) buyerPaid++;
               });
 
-              var sig = [total, buyerCount, tickets, amount, paidCount, buyerPaid].join('|');
+              // 已续报科次：报单「报名科目」× 报名学期；无报单明细的按本人门票登记科次兜底
+              var sc = pd.subjectCredits || {};
+              var credits = 0;
+              Object.keys(paid).forEach(function (n) {
+                var c = Number(sc[n] || 0);
+                credits += c > 0 ? c : (buyerCredits[n] || 0);
+              });
+
+              var sig = [total, buyerCount, tickets, amount, paidCount, buyerPaid, credits].join('|');
               if (sig === lastSig) return;
               lastSig = sig;
 
               setVal('qy-v1', total, '人');
               setVal('qy-v2', buyerCount, '人');
               setVal('qy-v3', paidCount, '人');
-              setVal('qy-v4', pct(buyerPaid, buyerCount), '%');
+              setVal('qy-v4', pct(credits, tickets), '%');
               setVal('qy-v5', pct(paidCount, total), '%');
 
               setSub('qy-s1', '近半月班课及小组课有课消');
-              setSub('qy-s2', tickets + ' 张 · 合计 ' + amount.toLocaleString('zh-CN') + ' 元');
-              setSub('qy-s3', '微信「营销部」+「青云教育大家庭」报单');
-              setSub('qy-s4', buyerPaid + ' / ' + buyerCount + ' 人（购票且已缴费）');
+              setSub('qy-s2', tickets + ' 张');
+              setSub('qy-s3', '已续报 ' + credits + ' 科');
+              setSub('qy-s4', credits + ' / ' + tickets + '（已续报科次 / 门票张数）');
               setSub('qy-s5', paidCount + ' / ' + total + ' 人');
             })
             .catch(function () {});
