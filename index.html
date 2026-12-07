@@ -301,6 +301,137 @@
             .catch(function () {});
         }
 
+        // ==== 教师续报统计：导出名单按钮 ====
+        var exportCache = null;
+
+        function loadExportData() {
+          if (exportCache) return Promise.resolve(exportCache);
+          function g(u) {
+            return fetch(u + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+              return r.json();
+            });
+          }
+          return Promise.all([g('./data/tickets.json'), g('./data/paid_students.json')]).then(function (res) {
+            exportCache = { tk: res[0] || {}, pd: res[1] || {} };
+            return exportCache;
+          });
+        }
+
+        function csvCell(v) {
+          var s = v === null || v === undefined ? '' : String(v);
+          if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+          return s;
+        }
+
+        function downloadCsv(name, rows) {
+          var text = rows
+            .map(function (r) {
+              return r.map(csvCell).join(',');
+            })
+            .join('\r\n');
+          var blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          window.setTimeout(function () {
+            URL.revokeObjectURL(a.href);
+            if (a.parentNode) a.parentNode.removeChild(a);
+          }, 1500);
+        }
+
+        function stamp() {
+          var d = new Date();
+          function p(n) {
+            return n < 10 ? '0' + n : '' + n;
+          }
+          return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+        }
+
+        function exportTickets() {
+          loadExportData()
+            .then(function (d) {
+              var rows = [['学员姓名', '校区', '年级', '购票科目', '科次', '金额（元）', '首次购票', '最近购票']];
+              (d.tk.buyers || []).forEach(function (b) {
+                var subs = [], cc = 0, dates = [];
+                (b.records || []).forEach(function (r) {
+                  if (r.subject && subs.indexOf(r.subject) < 0) subs.push(r.subject);
+                  cc += Number(r.courseCount || 0);
+                  if (r.date) dates.push(r.date);
+                });
+                dates.sort();
+                rows.push([
+                  b.name, b.campus, b.grade, subs.join('、'), cc,
+                  b.totalAmount, dates[0] || '', dates[dates.length - 1] || '',
+                ]);
+              });
+              if (rows.length === 1) return alert('暂无购票记录');
+              downloadCsv('已购门票名单_' + stamp() + '.csv', rows);
+            })
+            .catch(function () {
+              alert('导出失败，请稍后重试');
+            });
+        }
+
+        function exportPaid() {
+          loadExportData()
+            .then(function (d) {
+              var rows = [['学员姓名', '学费金额（元）', '报单时间', '来源', '报名科目', '报名学期']];
+              ((d.pd || {}).qualifiedOrders || []).forEach(function (o) {
+                rows.push([o.name, o.amount, o.time, o.group, o.subjectText || '', o.termText || '']);
+              });
+              if (rows.length === 1) return alert('暂无已缴费记录');
+              downloadCsv('已缴费名单_' + stamp() + '.csv', rows);
+            })
+            .catch(function () {
+              alert('导出失败，请稍后重试');
+            });
+        }
+
+        function addExportButtons() {
+          var hs = document.querySelectorAll('h2');
+          var h2 = null;
+          for (var i = 0; i < hs.length; i++) {
+            if ((hs[i].textContent || '').trim() === '教师续报统计') {
+              h2 = hs[i];
+              break;
+            }
+          }
+          if (!h2) return;
+          var head = h2.parentElement;
+          if (!head || head.querySelector('.qy-export')) return;
+          var badge = head.querySelector('span.ml-auto');
+          var wrap = document.createElement('div');
+          wrap.className = 'qy-export';
+          wrap.style.cssText = 'display:flex;gap:8px;margin-left:auto;align-items:center';
+          function mk(label, fn) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label;
+            b.style.cssText =
+              'display:inline-flex;align-items:center;border:1px solid #93c5fd;background:#eff6ff;' +
+              'color:#1d4ed8;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;' +
+              'cursor:pointer;white-space:nowrap;line-height:1.4';
+            b.addEventListener('mouseenter', function () {
+              b.style.background = '#dbeafe';
+            });
+            b.addEventListener('mouseleave', function () {
+              b.style.background = '#eff6ff';
+            });
+            b.addEventListener('click', fn);
+            return b;
+          }
+          wrap.appendChild(mk('导出已购门票名单', exportTickets));
+          wrap.appendChild(mk('导出已缴费名单', exportPaid));
+          if (badge) {
+            badge.style.marginLeft = '8px';
+            head.insertBefore(wrap, badge);
+          } else {
+            head.appendChild(wrap);
+          }
+        }
+
         // 板块重排：续报整体数据置顶，购票相关三个板块移到后面
         function markOrder(root) {
           var main = root.querySelector('main');
@@ -360,6 +491,7 @@
           });
 
           markOrder(root);
+          addExportButtons();
         }
 
         var root = document.getElementById('root');
