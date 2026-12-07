@@ -380,7 +380,7 @@
                 });
                 dates.sort();
                 rows.push([
-                  b.name, b.campus, b.grade, subs.join('、'), cc,
+                  b.name, normCampus(b.campus), b.grade, subs.join('、'), cc,
                   b.totalAmount, dates[0] || '', dates[dates.length - 1] || '',
                 ]);
               });
@@ -426,7 +426,7 @@
                 });
                 dates.sort();
                 rows.push([
-                  b.name, b.campus, b.grade, subs.join('、'), cc,
+                  b.name, normCampus(b.campus), b.grade, subs.join('、'), cc,
                   b.totalAmount, dates[0] || '', dates[dates.length - 1] || '',
                 ]);
               });
@@ -437,6 +437,16 @@
               alert('导出失败，请稍后重试');
             });
         }
+
+        // 校区名显示归一：明昇壹城校区 → 明昇，麓谷校区 → 麓谷
+        function normCampus(s) {
+          return String(s || '')
+            .replace(/明昇壹城校区/g, '明昇')
+            .replace(/麓谷校区/g, '麓谷');
+        }
+
+        // 学员 → 续报学期（寒春 / 寒假 / 春季 …）
+        var termMap = null;
 
         // ==== 教师表：已缴费学生数字后追加「已续报科次」 ====
         var teacherData = null;
@@ -467,6 +477,22 @@
               if (k) paid[k] = 1;
             });
             var sc = pd.subjectCredits || {};
+            // 学员 → 续报学期（同人多条报单合并去重，如「秋、春」）
+            var tm = {};
+            (pd.qualifiedOrders || []).forEach(function (o) {
+              var t = String(o.termText || '').replace(/[\s、,，\/]/g, '');
+              if (!t) return;
+              String(o.name || '').split(/[&＆、,，;；\/／\s]+/).forEach(function (n) {
+                n = n.trim();
+                if (!n) return;
+                var arr = tm[n] || (tm[n] = []);
+                if (arr.indexOf(t) < 0) arr.push(t);
+              });
+            });
+            Object.keys(tm).forEach(function (k) {
+              tm[k] = tm[k].join('、');
+            });
+            termMap = tm;
             function creditsOf(n) {
               var c = Number(sc[n] || 0);
               if (c > 0) return c;
@@ -550,6 +576,54 @@
             tip.title = '已续报科次 ' + d.credits;
             cell.appendChild(tip);
           });
+        }
+
+        // 弹窗名单：校名前插入「续报学期」列 + 校区名归一
+        function decorateDialogs() {
+          var rows = document.querySelectorAll('div[class*="max-h-[55vh]"] > div[class*="justify-between"]');
+          if (!rows.length) return;
+          if (!termMap) loadTeacherData().then(decorateDialogs).catch(function () {});
+          Array.prototype.forEach.call(rows, function (row) {
+            var school = null, kids = row.children;
+            for (var i = kids.length - 1; i >= 0; i--) {
+              var c = kids[i];
+              if (c.className && String(c.className).indexOf('shrink-0') >= 0) { school = c; break; }
+            }
+            if (!school) return;
+            if ((school.textContent || '').indexOf('校区') >= 0) {
+              var sn = normCampus(school.textContent);
+              if (sn !== school.textContent) school.textContent = sn;
+            }
+            if (school.style.minWidth !== '44px') {
+              school.style.minWidth = '44px';
+              school.style.textAlign = 'right';
+            }
+            if (row.querySelector('.qy-term')) return;
+            var nameEl = row.querySelector('div:first-child span.font-medium');
+            var nm = nameEl ? (nameEl.textContent || '').trim() : '';
+            var t = (termMap && termMap[nm]) || '';
+            var sp = document.createElement('span');
+            sp.className = 'qy-term';
+            sp.textContent = t || '—';
+            sp.title = t ? '续报学期：' + t : '暂无报单学期';
+            sp.style.cssText = 'flex:0 0 auto;min-width:64px;text-align:center;font-size:12px;' +
+              'color:#1d4ed8;background:#eff6ff;border:1px solid #dbeafe;border-radius:4px;' +
+              'padding:1px 6px;margin-right:8px';
+            school.parentNode.insertBefore(sp, school);
+          });
+        }
+
+        // 全站校区名归一：明昇壹城校区 → 明昇，麓谷校区 → 麓谷
+        function normalizeCampusText() {
+          var els = document.querySelectorAll('td, span, button');
+          for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.children.length) continue;
+            var t = el.textContent;
+            if (!t || t.indexOf('校区') < 0) continue;
+            var n = normCampus(t);
+            if (n !== t) el.textContent = n;
+          }
         }
 
         function addExportButtons() {
@@ -656,6 +730,8 @@
 
           markOrder(root);
           addExportButtons();
+          normalizeCampusText();
+          decorateDialogs();
           if (teacherData) decorateTeacherTable();
           else loadTeacherData().then(decorateTeacherTable).catch(function () {});
         }
@@ -666,6 +742,9 @@
         }
         apply();
         window.setInterval(loadOverview, 20000);
+        new MutationObserver(function () {
+          decorateDialogs();
+        }).observe(document.body, { childList: true, subtree: true });
 
         // 点「刷新」时静默通知本机同步服务立即取数（仅本机浏览器有效，外网静默失败）
         var lastTrigger = 0;
