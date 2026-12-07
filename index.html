@@ -355,6 +355,33 @@
         }
         apply();
         window.setInterval(loadOverview, 20000);
+
+        // 点「刷新」时静默通知本机同步服务立即取数（仅本机浏览器有效，外网静默失败）
+        var lastTrigger = 0;
+        function triggerLocalSync() {
+          var now = Date.now();
+          if (now - lastTrigger < 5000) return;
+          lastTrigger = now;
+          try {
+            var ctrl = new AbortController();
+            window.setTimeout(function () { ctrl.abort(); }, 1500);
+            fetch('http://127.0.0.1:8790/refresh', {
+              mode: 'cors',
+              cache: 'no-store',
+              signal: ctrl.signal,
+            }).catch(function () {});
+          } catch (e) {}
+        }
+        document.addEventListener(
+          'click',
+          function (e) {
+            if (!e.isTrusted) return; // 只响应用户真实点击，避开自动刷新
+            var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!btn) return;
+            if ((btn.textContent || '').indexOf('刷新') >= 0) triggerLocalSync();
+          },
+          true
+        );
       })();
 
       // 线上缴费数据一有新版本，自动触发页面刷新，无需等 30 秒轮询
