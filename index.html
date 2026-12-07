@@ -70,8 +70,7 @@
         display: flex;
         flex-direction: column;
         gap: 16px;
-      }
-      main[data-qy-ordered="1"] > * {
+      }      main[data-qy-ordered="1"] > * {
         margin-top: 0 !important;
       }
       main[data-qy-ordered="1"] > .qy-overview { order: 1; }
@@ -82,6 +81,25 @@
       main[data-qy-ordered="1"] > [data-qy="tickets"] { order: 6; }
       main[data-qy-ordered="1"] > [data-qy="footer"] { order: 7; }
       main > [data-qy-old="1"] { display: none !important; }
+
+      /* 教师名单弹窗：序号 / 姓名 / 已购票 / 已缴费 四列等距，校区右对齐 */
+      div[class*="max-h-[55vh]"] > div[class*="justify-between"] > div:first-child {
+        display: grid !important;
+        grid-template-columns: 1.5rem minmax(4.5rem, 1.1fr) 6.5rem 4.5rem;
+        align-items: center;
+        column-gap: 0.75rem;
+        flex: 1 1 auto;
+        min-width: 0;
+        flex-wrap: nowrap !important;
+      }
+      /* 已缴费学生数字后的科次小字 */
+      .qy-credits {
+        margin-left: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #059669;
+        white-space: nowrap;
+      }
 
       /* 续报整体数据 */
       .qy-overview {
@@ -389,6 +407,151 @@
             });
         }
 
+        function exportNotRenewed() {
+          loadExportData()
+            .then(function (d) {
+              var paid = {};
+              ((d.pd || {}).names || []).forEach(function (n) {
+                var k = String(n || '').trim();
+                if (k) paid[k] = 1;
+              });
+              var rows = [['学员姓名', '校区', '年级', '购票科目', '科次', '金额（元）', '首次购票', '最近购票']];
+              (d.tk.buyers || []).forEach(function (b) {
+                if (paid[String(b.name || '').trim()]) return;
+                var subs = [], cc = 0, dates = [];
+                (b.records || []).forEach(function (r) {
+                  if (r.subject && subs.indexOf(r.subject) < 0) subs.push(r.subject);
+                  cc += Number(r.courseCount || 0);
+                  if (r.date) dates.push(r.date);
+                });
+                dates.sort();
+                rows.push([
+                  b.name, b.campus, b.grade, subs.join('、'), cc,
+                  b.totalAmount, dates[0] || '', dates[dates.length - 1] || '',
+                ]);
+              });
+              if (rows.length === 1) return alert('没有未续报的购票学员');
+              downloadCsv('已购门票未续名单_' + stamp() + '.csv', rows);
+            })
+            .catch(function () {
+              alert('导出失败，请稍后重试');
+            });
+        }
+
+        // ==== 教师表：已缴费学生数字后追加「已续报科次」 ====
+        var teacherData = null;
+        var teacherPending = null;
+
+        function loadTeacherData() {
+          if (teacherData) return Promise.resolve(teacherData);
+          if (teacherPending) return teacherPending;
+          function g(u) {
+            return fetch(u + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+              return r.json();
+            });
+          }
+          teacherPending = Promise.all([
+            g('./data/students.json'),
+            g('./data/tickets.json'),
+            g('./data/paid_students.json'),
+          ]).then(function (res) {
+            var rows = (res[0] || {}).rows || [];
+            var tk = res[1] || {}, pd = res[2] || {};
+            var buyers = {};
+            (tk.buyers || []).forEach(function (b) {
+              buyers[String(b.name || '').trim()] = b;
+            });
+            var paid = {};
+            (pd.names || []).forEach(function (n) {
+              var k = String(n || '').trim();
+              if (k) paid[k] = 1;
+            });
+            var sc = pd.subjectCredits || {};
+            function creditsOf(n) {
+              var c = Number(sc[n] || 0);
+              if (c > 0) return c;
+              var b = buyers[n];
+              if (!b) return 0;
+              var t = 0;
+              (b.records || []).forEach(function (r) {
+                t += Number(r.courseCount || 0);
+              });
+              return t;
+            }
+            var map = {}, tot = { paid: 0, credits: 0 };
+            rows.forEach(function (r) {
+              var n = String(r['学生姓名'] || '').trim();
+              if (!n) return;
+              var ts = String(r['任课老师'] || '').split(/[&＆、,，;；\/／\s]+/);
+              var seen = {};
+              ts.forEach(function (t) {
+                t = (t || '').trim();
+                if (!t || seen[t]) return;
+                seen[t] = 1;
+                var d = map[t] || (map[t] = { paid: 0, credits: 0 });
+                if (!paid[n]) return;
+                d.paid += 1;
+                d.credits += creditsOf(n);
+              });
+            });
+            Object.keys(map).forEach(function (k) {
+              tot.paid += map[k].paid;
+              tot.credits += map[k].credits;
+            });
+            teacherData = { map: map, total: tot };
+            return teacherData;
+          });
+          return teacherPending;
+        }
+
+        function findTeacherTable() {
+          var tables = document.querySelectorAll('table');
+          for (var i = 0; i < tables.length; i++) {
+            var h = tables[i].querySelector('thead');
+            if (h && (h.textContent || '').indexOf('任课老师') >= 0) return tables[i];
+          }
+          return null;
+        }
+
+        function decorateTeacherTable() {
+          var tb = findTeacherTable();
+          if (!tb) return;
+          Array.prototype.forEach.call(tb.querySelectorAll('thead th'), function (th) {
+            if ((th.textContent || '').indexOf('续报率') >= 0) {
+              th.innerHTML = th.innerHTML.replace('续报率', '留生率');
+            }
+          });
+          // 底部图例同步改名：续报率 → 留生率
+          Array.prototype.forEach.call(document.querySelectorAll('span'), function (sp) {
+            if (sp.children.length) return;
+            var t = sp.textContent || '';
+            if (t.indexOf('续报率') >= 0 && t.indexOf('留生率') < 0) {
+              sp.textContent = t.replace(/续报率/g, '留生率');
+            }
+          });
+          if (!teacherData) return;
+          Array.prototype.forEach.call(tb.querySelectorAll('tbody tr'), function (tr) {
+            var tds = tr.children;
+            if (!tds || tds.length < 6) return;
+            var name = (tds[0].textContent || '').trim();
+            var isTotal = name.indexOf('合计') >= 0;
+            var d = isTotal ? teacherData.total : teacherData.map[name];
+            if (!d) return;
+            var cell = tds[4];
+            var text = '（' + d.credits + '）';
+            var old = cell.querySelector('.qy-credits');
+            if (old) {
+              if (old.textContent !== text) old.textContent = text;
+              return;
+            }
+            var tip = document.createElement('span');
+            tip.className = 'qy-credits';
+            tip.textContent = text;
+            tip.title = '已续报科次 ' + d.credits;
+            cell.appendChild(tip);
+          });
+        }
+
         function addExportButtons() {
           var hs = document.querySelectorAll('h2');
           var h2 = null;
@@ -423,6 +586,7 @@
             return b;
           }
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
+          wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
           wrap.appendChild(mk('导出已缴费名单', exportPaid));
           if (badge) {
             badge.style.marginLeft = '8px';
@@ -492,6 +656,8 @@
 
           markOrder(root);
           addExportButtons();
+          if (teacherData) decorateTeacherTable();
+          else loadTeacherData().then(decorateTeacherTable).catch(function () {});
         }
 
         var root = document.getElementById('root');
