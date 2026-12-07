@@ -64,12 +64,253 @@
       .qy-ticket-bar button:hover {
         background: #f1f5f9;
       }
+
+      /* 板块重排：续报整体数据 → 教师续报统计 → 购票相关三个板块 */
+      main[data-qy-ordered="1"] {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      main[data-qy-ordered="1"] > * {
+        margin-top: 0 !important;
+      }
+      main[data-qy-ordered="1"] > .qy-overview { order: 1; }
+      main[data-qy-ordered="1"] > [data-qy="teacher"] { order: 2; }
+      main[data-qy-ordered="1"] > [data-qy="ranking"] { order: 3; }
+      main[data-qy-ordered="1"] > [data-qy="calc"] { order: 4; }
+      main[data-qy-ordered="1"] > [data-qy="legend"] { order: 5; }
+      main[data-qy-ordered="1"] > [data-qy="tickets"] { order: 6; }
+      main[data-qy-ordered="1"] > [data-qy="footer"] { order: 7; }
+      main > [data-qy-old="1"] { display: none !important; }
+
+      /* 续报整体数据 */
+      .qy-overview {
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      }
+      .qy-overview-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .qy-overview-head h2 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: #1e293b;
+      }
+      .qy-overview-head span {
+        font-size: 11px;
+        color: #94a3b8;
+      }
+      .qy-ov-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+      }
+      @media (max-width: 1024px) {
+        .qy-ov-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      @media (max-width: 640px) {
+        .qy-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .qy-ov-card {
+        position: relative;
+        border: 1px solid #eef2f7;
+        border-radius: 10px;
+        padding: 14px 14px 12px;
+        background: #fff;
+      }
+      .qy-ov-card .k {
+        font-size: 13px;
+        font-weight: 600;
+        color: #475569;
+      }
+      .qy-ov-card .v {
+        margin-top: 10px;
+        font-size: 26px;
+        font-weight: 800;
+        line-height: 1.1;
+        color: #0f172a;
+        letter-spacing: -0.5px;
+      }
+      .qy-ov-card .v small {
+        margin-left: 3px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #64748b;
+      }
+      .qy-ov-card .s {
+        margin-top: 7px;
+        font-size: 11px;
+        line-height: 1.5;
+        color: #94a3b8;
+      }
+      .qy-ov-card .i {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        line-height: 1;
+      }
+      .qy-ov-1 .i { background: #eef2ff; color: #4f46e5; }
+      .qy-ov-2 .i { background: #fff7ed; color: #ea580c; }
+      .qy-ov-3 .i { background: #ecfdf5; color: #059669; }
+      .qy-ov-4 .i { background: #eff6ff; color: #2563eb; }
+      .qy-ov-5 .i { background: #fdf2f8; color: #db2777; }
+      .qy-ov-4 .v, .qy-ov-5 .v { color: #2563eb; }
+      .qy-ov-5 .v { color: #db2777; }
     </style>
   </head>
   <body>
     <div id="root"></div>
     <script>
       (function () {
+        var lastSig = '';
+
+        function el(html) {
+          var d = document.createElement('div');
+          d.innerHTML = html.trim();
+          return d.firstElementChild;
+        }
+
+        function buildOverview() {
+          return el(
+            '<section class="qy-overview">' +
+              '<div class="qy-overview-head">' +
+                '<h2>续报整体数据</h2>' +
+                '<span>学生总数 · 已购门票 · 已缴费 · 门票回款率 · 留生率</span>' +
+              '</div>' +
+              '<div class="qy-ov-grid">' +
+                '<div class="qy-ov-card qy-ov-1"><span class="i">学</span>' +
+                  '<div class="k">学生总数</div><div class="v" id="qy-v1">—</div>' +
+                  '<div class="s" id="qy-s1">近半月班课及小组课有课消</div></div>' +
+                '<div class="qy-ov-card qy-ov-2"><span class="i">票</span>' +
+                  '<div class="k">已购门票人数</div><div class="v" id="qy-v2">—</div>' +
+                  '<div class="s" id="qy-s2">按购票登记表去重</div></div>' +
+                '<div class="qy-ov-card qy-ov-3"><span class="i">缴</span>' +
+                  '<div class="k">已缴费人数</div><div class="v" id="qy-v3">—</div>' +
+                  '<div class="s" id="qy-s3">微信「营销部」+「青云教育大家庭」</div></div>' +
+                '<div class="qy-ov-card qy-ov-4"><span class="i">回</span>' +
+                  '<div class="k">门票回款率</div><div class="v" id="qy-v4">—</div>' +
+                  '<div class="s" id="qy-s4">购票名单中的已缴费人数 / 总购票人数</div></div>' +
+                '<div class="qy-ov-card qy-ov-5"><span class="i">留</span>' +
+                  '<div class="k">留生率</div><div class="v" id="qy-v5">—</div>' +
+                  '<div class="s" id="qy-s5">缴费人数 / 学生总数</div></div>' +
+              '</div>' +
+            '</section>'
+          );
+        }
+
+        function setVal(id, main, unit) {
+          var node = document.getElementById(id);
+          if (!node) return;
+          node.innerHTML = main + (unit ? '<small>' + unit + '</small>' : '');
+        }
+
+        function setSub(id, text) {
+          var node = document.getElementById(id);
+          if (node && node.textContent !== text) node.textContent = text;
+        }
+
+        function pct(a, b) {
+          if (!b) return '0.0';
+          return ((a / b) * 100).toFixed(1);
+        }
+
+        function loadOverview() {
+          function jget(u) {
+            return fetch(u + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+              return r.json();
+            });
+          }
+          Promise.all([
+            jget('./data/students.json'),
+            jget('./data/tickets.json'),
+            jget('./data/paid_students.json'),
+          ])
+            .then(function (res) {
+              var st = res[0] || {}, tk = res[1] || {}, pd = res[2] || {};
+              var names = {};
+              (st.rows || []).forEach(function (r) {
+                var n = String(r['学生姓名'] || '').trim();
+                if (n) names[n] = 1;
+              });
+              var total = Object.keys(names).length;
+
+              var buyers = {}, amount = 0;
+              (tk.buyers || []).forEach(function (b) {
+                var n = String(b.name || '').trim();
+                if (!names[n]) return;
+                buyers[n] = 1;
+                amount += Number(b.totalAmount || 0);
+              });
+              var buyerCount = Object.keys(buyers).length;
+              var tickets = amount ? Math.round(amount / 29) : 0;
+
+              var paid = {};
+              (pd.names || []).forEach(function (n) {
+                n = String(n || '').trim();
+                if (n) paid[n] = 1;
+              });
+              var paidCount = Object.keys(paid).length;
+              var buyerPaid = 0;
+              Object.keys(buyers).forEach(function (n) {
+                if (paid[n]) buyerPaid++;
+              });
+
+              var sig = [total, buyerCount, tickets, amount, paidCount, buyerPaid].join('|');
+              if (sig === lastSig) return;
+              lastSig = sig;
+
+              setVal('qy-v1', total, '人');
+              setVal('qy-v2', buyerCount, '人');
+              setVal('qy-v3', paidCount, '人');
+              setVal('qy-v4', pct(buyerPaid, buyerCount), '%');
+              setVal('qy-v5', pct(paidCount, total), '%');
+
+              setSub('qy-s1', '近半月班课及小组课有课消');
+              setSub('qy-s2', tickets + ' 张 · 合计 ' + amount.toLocaleString('zh-CN') + ' 元');
+              setSub('qy-s3', '微信「营销部」+「青云教育大家庭」报单');
+              setSub('qy-s4', buyerPaid + ' / ' + buyerCount + ' 人（购票且已缴费）');
+              setSub('qy-s5', paidCount + ' / ' + total + ' 人');
+            })
+            .catch(function () {});
+        }
+
+        // 板块重排：续报整体数据置顶，购票相关三个板块移到后面
+        function markOrder(root) {
+          var main = root.querySelector('main');
+          if (!main) return;
+          main.setAttribute('data-qy-ordered', '1');
+          if (!main.querySelector('.qy-overview')) {
+            main.appendChild(buildOverview());
+            loadOverview();
+          }
+          Array.prototype.forEach.call(main.children, function (node) {
+            if (node.classList.contains('qy-overview')) return;
+            var cls = typeof node.className === 'string' ? node.className : '';
+            var txt = node.innerText || '';
+            if (node.tagName === 'SECTION') node.setAttribute('data-qy', 'teacher');
+            else if (cls.indexOf('lg:grid-cols-5') >= 0) node.setAttribute('data-qy-old', '1');
+            else if (txt.indexOf('购买情况排名榜') >= 0) node.setAttribute('data-qy', 'ranking');
+            else if (txt.indexOf('购票率测算器') >= 0) node.setAttribute('data-qy', 'calc');
+            else if (txt.indexOf('红色底色') >= 0) node.setAttribute('data-qy', 'legend');
+            else if (txt.indexOf('底子数据来源') >= 0) node.setAttribute('data-qy', 'footer');
+            else if (node.querySelector('.qy-ticket-wrap')) node.setAttribute('data-qy', 'tickets');
+          });
+        }
+
         function apply() {
           var root = document.getElementById('root');
           if (!root) return;
@@ -104,6 +345,8 @@
             el.style.maxHeight = 'none';
             el.style.overflow = 'visible';
           });
+
+          markOrder(root);
         }
 
         var root = document.getElementById('root');
@@ -111,6 +354,7 @@
           new MutationObserver(apply).observe(root, { childList: true, subtree: true });
         }
         apply();
+        window.setInterval(loadOverview, 20000);
       })();
 
       // 线上缴费数据一有新版本，自动触发页面刷新，无需等 30 秒轮询
