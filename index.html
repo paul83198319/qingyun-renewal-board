@@ -872,7 +872,15 @@
           x.style.cssText = 'border:0;background:#f1f5f9;color:#475569;width:28px;height:28px;' +
             'border-radius:6px;font-size:20px;line-height:1;cursor:pointer';
           x.addEventListener('click', closeOrderDialog);
-          hd.appendChild(h); hd.appendChild(cnt); hd.appendChild(x);
+          var back = document.createElement('button');
+          back.type = 'button';
+          back.textContent = '← 返回';
+          back.style.cssText = 'border:1px solid #cbd5e1;background:#fff;color:#475569;' +
+            'font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer';
+          back.addEventListener('mouseenter', function () { back.style.background = '#f1f5f9'; });
+          back.addEventListener('mouseleave', function () { back.style.background = '#fff'; });
+          back.addEventListener('click', closeOrderDialog);
+          hd.appendChild(h); hd.appendChild(back); hd.appendChild(cnt); hd.appendChild(x);
           card.appendChild(hd);
           var bd = document.createElement('div');
           bd.style.cssText = 'padding:16px 20px;display:flex;flex-direction:column;gap:12px';
