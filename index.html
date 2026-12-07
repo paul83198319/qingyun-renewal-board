@@ -571,6 +571,16 @@
 
             var map = {}, tot = { paid: 0, credits: 0 };
             paidNames = {};
+            // 应续报人数：该老师名下学生数（不管是否缴费），用于排序
+            rows.forEach(function (r) {
+              var tseen = {};
+              splitBy(r['任课老师']).forEach(function (t) {
+                if (!t || tseen[t]) return;
+                tseen[t] = 1;
+                var d = map[t] || (map[t] = { paid: 0, credits: 0, total: 0 });
+                d.total = (d.total || 0) + 1;
+              });
+            });
             rows.forEach(function (r) {
               var n = String(r['学生姓名'] || '').trim();
               if (!n || !paid[n]) return;
@@ -680,6 +690,39 @@
               }
             }
           });
+          sortTeacherRows(tb, teacherData);
+        }
+
+        // 表格按留生率降序（合计行固定最后），与页面数字保持一致
+        function sortTeacherRows(tb, data) {
+          if (!data) return;
+          var body = tb.querySelector('tbody');
+          if (!body) return;
+          var trs = Array.prototype.slice.call(body.querySelectorAll(':scope > tr'));
+          if (!trs.length) return;
+          var list = [], tail = [];
+          trs.forEach(function (tr) {
+            var name = (tr.children[0] ? tr.children[0].textContent : '').trim();
+            if (name.indexOf('合计') >= 0) { tail.push(tr); return; }
+            var d = data.map[name];
+            var total = (d && d.total) || 0;
+            var paidN = (d && d.paid) || 0;
+            list.push({ tr: tr, rate: total ? paidN / total : 0, paid: paidN, total: total });
+          });
+          list.sort(function (a, b) {
+            if (b.rate !== a.rate) return b.rate - a.rate;
+            if (b.paid !== a.paid) return b.paid - a.paid;
+            return b.total - a.total;
+          });
+          var want = list.map(function (x) { return x.tr; }).concat(tail);
+          var same = true;
+          for (var i = 0; i < want.length; i++) {
+            if (trs[i] !== want[i]) { same = false; break; }
+          }
+          if (same) return;
+          var frag = document.createDocumentFragment();
+          want.forEach(function (el) { frag.appendChild(el); });
+          body.appendChild(frag);
         }
 
         // 已缴费弹窗：只保留「该老师所教科目确有续报」的学生
