@@ -449,6 +449,7 @@
         var termMap = null;
         // 老师 → { 学员: 1 }，只含「该老师所教科目确有续报」的已缴费学员
         var paidNames = null;
+        var orderCache = [];
 
         // ==== 教师表：已缴费学生数字后追加「已续报科次」 ====
         var teacherData = null;
@@ -495,6 +496,7 @@
               tm[k] = tm[k].join('、');
             });
             termMap = tm;
+            orderCache = pd.qualifiedOrders || [];
             function creditsOf(n) {
               var c = Number(sc[n] || 0);
               if (c > 0) return c;
@@ -790,6 +792,12 @@
             if (row.querySelector('.qy-term')) return;
             var nameEl = row.querySelector('div:first-child span.font-medium');
             var nm = nameEl ? (nameEl.textContent || '').trim() : '';
+            if (nameEl && !nameEl.dataset.qyOrder) {
+              nameEl.dataset.qyOrder = '1';
+              nameEl.title = '点击查看微信群报单信息';
+              nameEl.style.cursor = 'pointer';
+              nameEl.style.borderBottom = '1px dashed #94a3b8';
+            }
             var t = (termMap && termMap[nm]) || '';
             var sp = document.createElement('span');
             sp.className = 'qy-term';
@@ -801,6 +809,107 @@
             school.parentNode.insertBefore(sp, school);
           });
         }
+
+        // 点击弹窗学员姓名 → 查看微信群报单信息（原文优先）
+        function splitOrderNames(raw) {
+          return String(raw || '').split(/[&＆、,，;；\/／\s]+/)
+            .map(function (x) { return x.trim(); }).filter(function (x) { return !!x; });
+        }
+        function closeOrderDialog() {
+          var old = document.querySelector('.qy-order-overlay');
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+        }
+        function showOrderDialog(name) {
+          closeOrderDialog();
+          var orders = (orderCache || []).filter(function (o) {
+            return splitOrderNames(o.name).indexOf(name) >= 0;
+          });
+          var ov = document.createElement('div');
+          ov.className = 'qy-order-overlay';
+          ov.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.55);' +
+            'display:flex;align-items:center;justify-content:center;padding:20px';
+          var card = document.createElement('div');
+          card.style.cssText = 'background:#fff;border-radius:12px;width:min(760px,100%);' +
+            'max-height:82vh;overflow:auto;box-shadow:0 24px 60px rgba(15,23,42,.35)';
+          var hd = document.createElement('div');
+          hd.style.cssText = 'display:flex;align-items:center;gap:10px;padding:15px 20px;' +
+            'border-bottom:1px solid #e2e8f0;position:sticky;top:0;background:#fff;z-index:1';
+          var h = document.createElement('h3');
+          h.textContent = name + ' · 微信群报单';
+          h.style.cssText = 'margin:0;font-size:16px;font-weight:700;color:#0f172a;flex:1';
+          var cnt = document.createElement('span');
+          cnt.textContent = orders.length + ' 条';
+          cnt.style.cssText = 'font-size:12px;color:#64748b';
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.textContent = '×';
+          x.style.cssText = 'border:0;background:#f1f5f9;color:#475569;width:28px;height:28px;' +
+            'border-radius:6px;font-size:20px;line-height:1;cursor:pointer';
+          x.addEventListener('click', closeOrderDialog);
+          hd.appendChild(h); hd.appendChild(cnt); hd.appendChild(x);
+          card.appendChild(hd);
+          var bd = document.createElement('div');
+          bd.style.cssText = 'padding:16px 20px;display:flex;flex-direction:column;gap:12px';
+          if (!orders.length) {
+            var none = document.createElement('div');
+            none.textContent = '没有找到这名学员的微信群报单（可能不在当前统计范围内）。';
+            none.style.cssText = 'padding:20px;text-align:center;color:#94a3b8;font-size:13px';
+            bd.appendChild(none);
+          }
+          orders.forEach(function (o) {
+            var sec = document.createElement('div');
+            sec.style.cssText = 'border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;background:#f8fafc';
+            var meta = document.createElement('div');
+            meta.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:9px';
+            function tag(txt, bg, color) {
+              var e = document.createElement('span');
+              e.textContent = txt;
+              e.style.cssText = 'display:inline-block;border-radius:4px;padding:2px 8px;font-size:11px;' +
+                'font-weight:600;background:' + bg + ';color:' + color;
+              return e;
+            }
+            meta.appendChild(tag(o.group || '微信', '#e0e7ff', '#4338ca'));
+            meta.appendChild(tag(o.time || '', '#f1f5f9', '#475569'));
+            meta.appendChild(tag('¥' + Number(o.amount || 0).toLocaleString('zh-CN'), '#fee2e2', '#dc2626'));
+            if (o.subjectText) meta.appendChild(tag('报名科目：' + o.subjectText, '#ecfdf5', '#059669'));
+            if (o.termText) meta.appendChild(tag('学期：' + o.termText, '#eff6ff', '#1d4ed8'));
+            sec.appendChild(meta);
+            var pre = document.createElement('pre');
+            if (o.raw) {
+              pre.textContent = o.raw;
+            } else {
+              pre.textContent = '【营销部历史快照，微信原文当前账号不可检索】\n' +
+                '来源：' + (o.group || '') + '\n' +
+                '报单时间：' + (o.time || '') + '\n' +
+                '学员姓名：' + (o.name || '') + '\n' +
+                '学费金额：' + Number(o.amount || 0) + '\n' +
+                '报名科目：' + (o.subjectText || '—') + '\n' +
+                '报名学期：' + (o.termText || '—');
+            }
+            pre.style.cssText = 'margin:0;white-space:pre-wrap;word-break:break-word;' +
+              'font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;' +
+              'line-height:1.7;color:#334155;background:#fff;border:1px solid #e2e8f0;' +
+              'border-radius:8px;padding:10px 12px';
+            sec.appendChild(pre);
+            bd.appendChild(sec);
+          });
+          card.appendChild(bd);
+          ov.appendChild(card);
+          ov.addEventListener('click', function (e) {
+            if (e.target === ov) closeOrderDialog();
+          });
+          document.body.appendChild(ov);
+        }
+        document.addEventListener('click', function (e) {
+          var el = e.target && e.target.closest ? e.target.closest('span.font-medium') : null;
+          if (!el || !el.closest('[role="dialog"]')) return;
+          if (!el.closest('div[class*="max-h-[55vh]"]')) return;
+          var nm = (el.textContent || '').trim();
+          if (nm) showOrderDialog(nm);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') closeOrderDialog();
+        });
 
         // 全站校区名归一：明昇壹城校区 → 明昇，麓谷校区 → 麓谷
         function normalizeCampusText() {
