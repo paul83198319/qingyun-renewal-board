@@ -447,6 +447,8 @@
 
         // 学员 → 续报学期（寒春 / 寒假 / 春季 …）
         var termMap = null;
+        // 老师 → { 学员: 1 }，只含「该老师所教科目确有续报」的已缴费学员
+        var paidNames = null;
 
         // ==== 教师表：已缴费学生数字后追加「已续报科次」 ====
         var teacherData = null;
@@ -504,20 +506,97 @@
               });
               return t;
             }
+            var SUB_CH = {
+              '语': '语文', '数': '数学', '英': '英语', '物': '物理', '化': '化学',
+              '生': '生物', '政': '政治', '史': '历史', '地': '地理', '理': '物理'
+            };
+            var SUB_FULL = ['道德与法治', '语文', '数学', '英语', '物理', '化学',
+              '生物', '政治', '历史', '地理', '道法'];
+            var SUB_ALIAS = { '道德与法治': '政治', '道法': '政治' };
+            function splitBy(raw) {
+              return String(raw || '').split(/[&＆、,，;；\/／\s]+/)
+                .map(function (x) { return x.trim(); })
+                .filter(function (x) { return !!x; });
+            }
+            // 「语数英」/「语文数学」→ [语文, 数学, 英语]
+            function parseSubs(raw) {
+              var t = String(raw || '').replace(/[\s、,，\/]/g, '');
+              if (!t) return [];
+              var out = [], rest = t;
+              SUB_FULL.forEach(function (f) {
+                if (rest.indexOf(f) >= 0) {
+                  out.push(SUB_ALIAS[f] || f);
+                  rest = rest.split(f).join('');
+                }
+              });
+              if (!out.length) {
+                for (var i = 0; i < rest.length; i++) {
+                  var k = SUB_CH[rest.charAt(i)];
+                  if (k && out.indexOf(k) < 0) out.push(k);
+                }
+              }
+              return out;
+            }
+            // 学员 → { 科目: 续报期数 }，来自报单「报名科目」×「报名学期」
+            var creditMap = {};
+            (pd.qualifiedOrders || []).forEach(function (o) {
+              var subs = parseSubs(o.subjectText);
+              if (!subs.length) return;
+              var terms = Number(o.termCount || 1) || 1;
+              splitBy(o.name).forEach(function (n) {
+                var m = creditMap[n] || (creditMap[n] = {});
+                subs.forEach(function (s) { m[s] = Math.max(m[s] || 0, terms); });
+              });
+            });
+            // 无报单科目时，用门票登记的科目兜底
+            function ticketSubs(n) {
+              var b = buyers[n];
+              if (!b) return null;
+              var m = {}, any = false;
+              (b.records || []).forEach(function (r) {
+                var subs = parseSubs(r.subject);
+                if (!subs.length) return;
+                var cc = Number(r.courseCount || 0) || 1;
+                subs.forEach(function (s) { m[s] = Math.max(m[s] || 0, cc); any = true; });
+              });
+              return any ? m : null;
+            }
+            var renewedCache = {};
+            function renewed(n) {
+              if (Object.prototype.hasOwnProperty.call(renewedCache, n)) return renewedCache[n];
+              var m = creditMap[n] || ticketSubs(n) || null;
+              renewedCache[n] = m;
+              return m;
+            }
+
             var map = {}, tot = { paid: 0, credits: 0 };
+            paidNames = {};
             rows.forEach(function (r) {
               var n = String(r['学生姓名'] || '').trim();
-              if (!n) return;
-              var ts = String(r['任课老师'] || '').split(/[&＆、,，;；\/／\s]+/);
-              var seen = {};
-              ts.forEach(function (t) {
-                t = (t || '').trim();
-                if (!t || seen[t]) return;
-                seen[t] = 1;
+              if (!n || !paid[n]) return;
+              var sjs = splitBy(r['学习科目']);
+              var tss = splitBy(r['任课老师']);
+              var ren = renewed(n);
+              var whole = creditsOf(n);
+              // 无科目明细（或科目/老师数量对不上）时不拆，按全部计入
+              var useWhole = (!ren || sjs.length !== tss.length);
+              var counted = {};
+              sjs.forEach(function (sj, i) {
+                var t = tss[i];
+                if (!t || counted[t]) return;
+                var cr;
+                if (useWhole) {
+                  cr = whole;
+                } else if (sj === '未标注' || ren[sj]) {
+                  cr = ren[sj] || 0;
+                } else {
+                  return; // 该科目未在报单里续报，不计入这位老师
+                }
+                counted[t] = 1;
                 var d = map[t] || (map[t] = { paid: 0, credits: 0 });
-                if (!paid[n]) return;
                 d.paid += 1;
-                d.credits += creditsOf(n);
+                d.credits += cr;
+                (paidNames[t] || (paidNames[t] = {}))[n] = 1;
               });
             });
             Object.keys(map).forEach(function (k) {
@@ -564,22 +643,89 @@
             var d = isTotal ? teacherData.total : teacherData.map[name];
             if (!d) return;
             var cell = tds[4];
+            // 已缴费人数：按报单「报名科目」口径覆盖 React 的值
+            var wantNum = String(d.paid);
+            var btn = cell.querySelector('button');
+            if (btn) {
+              if ((btn.textContent || '').trim() !== wantNum) {
+                btn.textContent = wantNum;
+                btn.title = '查看' + name + '的已缴费学生名单（按报单科目计）';
+                btn.setAttribute('aria-label', '查看' + name + '的已缴费学生名单，共 ' + wantNum + ' 人');
+              }
+            } else if (cell.firstChild && cell.firstChild.nodeType === 3) {
+              if (cell.firstChild.nodeValue !== wantNum) cell.firstChild.nodeValue = wantNum;
+            }
             var text = '（' + d.credits + '）';
             var old = cell.querySelector('.qy-credits');
             if (old) {
               if (old.textContent !== text) old.textContent = text;
+            } else {
+              var tip = document.createElement('span');
+              tip.className = 'qy-credits';
+              tip.textContent = text;
+              tip.title = '已续报科次 ' + d.credits;
+              cell.appendChild(tip);
+            }
+            // 留生率 = 已缴费（按科目口径）÷ 应续报人数
+            var idxTotal = Number(((tds[1].textContent || '').replace(/[^0-9.]/g, '')) || 0);
+            if (idxTotal > 0) {
+              var rate = d.paid / idxTotal * 100;
+              var ps = tds[5].querySelector('span.font-semibold');
+              var wantPct = rate.toFixed(1) + '%';
+              if (ps && (ps.textContent || '').trim() !== wantPct) ps.textContent = wantPct;
+              var bar = tds[5].querySelector('div.h-full.rounded-full');
+              if (bar) {
+                var wantW = Math.min(100, rate).toFixed(3) + '%';
+                if (bar.style.width !== wantW) bar.style.width = wantW;
+              }
+            }
+          });
+        }
+
+        // 已缴费弹窗：只保留「该老师所教科目确有续报」的学生
+        function filterPaidDialog() {
+          var dlg = document.querySelector('[role="dialog"]');
+          if (!dlg) return;
+          var h = dlg.querySelector('h2');
+          var title = h ? (h.textContent || '') : '';
+          if (title.indexOf('已缴费学生') < 0) return;
+          var teacher = title.split('·')[0].trim();
+          if (!teacher) return;
+          if (!paidNames) {
+            loadTeacherData().then(function () { filterPaidDialog(); }).catch(function () {});
+            return;
+          }
+          var allow = paidNames[teacher];
+          if (!allow) return;
+          var box = dlg.querySelector('div[class*="max-h-[55vh]"]');
+          if (!box) return;
+          var rows = box.querySelectorAll(':scope > div[class*="justify-between"]');
+          var kept = 0;
+          Array.prototype.forEach.call(rows, function (row) {
+            var nameEl = row.querySelector('div:first-child span.font-medium');
+            var nm = nameEl ? (nameEl.textContent || '').trim() : '';
+            if (!allow[nm]) {
+              if (row.style.display !== 'none') row.style.display = 'none';
               return;
             }
-            var tip = document.createElement('span');
-            tip.className = 'qy-credits';
-            tip.textContent = text;
-            tip.title = '已续报科次 ' + d.credits;
-            cell.appendChild(tip);
+            if (row.style.display === 'none') row.style.display = '';
+            kept += 1;
+            var no = row.querySelector('div:first-child span.w-5');
+            if (no) {
+              var want = String(kept);
+              if ((no.textContent || '').trim() !== want) no.textContent = want;
+            }
           });
+          var p = dlg.querySelector('p');
+          if (p) {
+            var txt = '共 ' + kept + ' 人；只算这名老师所教科目的续报（按报单「报名科目」）。';
+            if ((p.textContent || '') !== txt) p.textContent = txt;
+          }
         }
 
         // 弹窗名单：校名前插入「续报学期」列 + 校区名归一
         function decorateDialogs() {
+          filterPaidDialog();
           var rows = document.querySelectorAll('div[class*="max-h-[55vh]"] > div[class*="justify-between"]');
           if (!rows.length) return;
           if (!termMap) loadTeacherData().then(decorateDialogs).catch(function () {});
