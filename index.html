@@ -7,8 +7,111 @@
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
     <script type="module" crossorigin src="./assets/index-Sc3ul0jx.js?v=1207"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-CHQg1e3v.css?v=1207">
+    <style>
+      /* 教师续报统计：取消内部滚动条，全部展开显示 */
+      div[class*="max-h-[60vh]"] {
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      div[class*="max-h-[60vh]"] table {
+        min-width: 0 !important;
+      }
+      div[class*="max-h-[60vh]"] thead {
+        position: static !important;
+      }
+
+      /* 购门票信息：折叠为前 3 行，可展开，不用滚动条 */
+      .qy-ticket-wrap {
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      .qy-ticket-wrap.qy-collapsed tbody tr:nth-child(n + 4) {
+        display: none !important;
+      }
+      .qy-ticket-wrap thead {
+        position: static !important;
+      }
+      .qy-ticket-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        background: #fff;
+      }
+      .qy-ticket-bar .qy-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #1e293b;
+      }
+      .qy-ticket-bar .qy-hint {
+        margin-left: 6px;
+        font-size: 11px;
+        font-weight: 400;
+        color: #94a3b8;
+      }
+      .qy-ticket-bar button {
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #475569;
+        font-size: 12px;
+        line-height: 1;
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .qy-ticket-bar button:hover {
+        background: #f1f5f9;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        function apply() {
+          var root = document.getElementById('root');
+          if (!root) return;
+
+          // 购门票信息表：默认折叠为前 3 行 + 展开/收起按钮
+          var wrap =
+            root.querySelector('.qy-ticket-wrap') ||
+            root.querySelector('div[class*="max-h-[65vh]"]');
+          if (wrap) {
+            if (!wrap.classList.contains('qy-ticket-wrap')) {
+              wrap.classList.add('qy-ticket-wrap', 'qy-collapsed');
+            }
+            var section = wrap.parentElement;
+            if (section && !section.querySelector(':scope > .qy-ticket-bar')) {
+              var bar = document.createElement('div');
+              bar.className = 'qy-ticket-bar';
+              bar.innerHTML =
+                '<span class="qy-title">购门票信息<span class="qy-hint">默认显示前 3 行</span></span>' +
+                '<button type="button">展开全部</button>';
+              bar.querySelector('button').addEventListener('click', function () {
+                var w = document.querySelector('.qy-ticket-wrap');
+                if (!w) return;
+                var collapsed = w.classList.toggle('qy-collapsed');
+                this.textContent = collapsed ? '展开全部' : '收起（只看前 3 行）';
+              });
+              section.insertBefore(bar, wrap);
+            }
+          }
+
+          // 教师续报统计：兜底取消内部滚动
+          root.querySelectorAll('div[class*="max-h-[60vh]"]').forEach(function (el) {
+            el.style.maxHeight = 'none';
+            el.style.overflow = 'visible';
+          });
+        }
+
+        var root = document.getElementById('root');
+        if (root) {
+          new MutationObserver(apply).observe(root, { childList: true, subtree: true });
+        }
+        apply();
+      })();
+    </script>
   </body>
 </html>
