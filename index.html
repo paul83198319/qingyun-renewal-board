@@ -627,8 +627,50 @@
               uniqCredits += creditsOf(n);
               if (buyers[n]) uniqBuyers++;
             });
+            // 学员 → 名下老师 / 科目 / 购票与缴费状态（供姓名搜索弹窗）
+            var stuIndex = {};
+            rows.forEach(function (r) {
+              var n = String(r['学生姓名'] || '').trim();
+              if (!n) return;
+              var d = stuIndex[n];
+              if (!d) {
+                d = stuIndex[n] = { name: n, campus: '', head: '', pairs: [] };
+              }
+              if (!d.campus) d.campus = normCampus(r['校区'] || '');
+              if (!d.head) d.head = String(r['班主任'] || '').trim();
+              var sjs = splitBy(r['学习科目']);
+              var tss = splitBy(r['任课老师']);
+              if (!tss.length) return;
+              sjs.forEach(function (sj, i) {
+                var t = tss[i] || tss[0];
+                if (!t) return;
+                var sub = (sj && sj !== '未标注') ? sj : '';
+                var dup = false;
+                d.pairs.forEach(function (p) {
+                  if (p.teacher === t && p.sub === sub) dup = true;
+                });
+                if (!dup) d.pairs.push({ teacher: t, sub: sub });
+              });
+            });
+            Object.keys(stuIndex).forEach(function (n) {
+              var d = stuIndex[n];
+              d.bought = !!buyers[n];
+              d.paid = !!paid[n];
+              d.credits = d.paid ? creditsOf(n) : 0;
+              d.term = tm[n] || '';
+              d.renew = d.paid ? renewed(n) : null;
+            });
+            // 已缴费但不在学生底表：仍可搜到，标注无法归属老师
+            Object.keys(paid).forEach(function (n) {
+              if (stuIndex[n]) return;
+              stuIndex[n] = {
+                name: n, campus: '', head: '', pairs: [], noBase: true,
+                bought: !!buyers[n], paid: true, credits: creditsOf(n),
+                term: tm[n] || '', renew: renewed(n)
+              };
+            });
             teacherData = {
-              map: map, total: tot,
+              map: map, total: tot, stu: stuIndex,
               unique: { paid: uniqPaid, credits: uniqCredits, students: uniqStudents, buyers: uniqBuyers }
             };
             return teacherData;
@@ -1036,6 +1078,235 @@
           }
         }
 
+        // 教师续报统计：学生姓名搜索 → 弹窗显示该生在哪几位老师名下
+        function addStudentSearch() {
+          var hs = document.querySelectorAll('h2');
+          var h2 = null;
+          for (var i = 0; i < hs.length; i++) {
+            if ((hs[i].textContent || '').trim() === '教师续报统计') { h2 = hs[i]; break; }
+          }
+          if (!h2) return;
+          var head = h2.parentElement;
+          if (!head || !head.parentNode) return;
+          if (head.parentNode.querySelector(':scope > .qy-stu-search')) return;
+
+          var bar = document.createElement('div');
+          bar.className = 'qy-stu-search';
+          bar.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;' +
+            'padding:8px 16px;background:#f8fafc;border-bottom:1px solid #e2e8f0';
+
+          var box = document.createElement('div');
+          box.style.cssText = 'position:relative;display:flex;align-items:center;' +
+            'flex:0 1 320px;min-width:200px';
+          var icon = document.createElement('span');
+          icon.textContent = '🔍';
+          icon.setAttribute('aria-hidden', 'true');
+          icon.style.cssText = 'position:absolute;left:9px;font-size:12px;pointer-events:none';
+          var inp = document.createElement('input');
+          inp.type = 'search';
+          inp.placeholder = '输入学生姓名，查询该生在哪几位老师名下';
+          inp.setAttribute('aria-label', '输入学生姓名，查询该生在哪几位老师名下');
+          inp.style.cssText = 'width:100%;height:30px;border:1px solid #cbd5e1;border-radius:6px;' +
+            'padding:0 30px 0 28px;font-size:12.5px;color:#0f172a;background:#fff;outline:none';
+          inp.addEventListener('focus', function () { inp.style.borderColor = '#60a5fa'; });
+          inp.addEventListener('blur', function () { inp.style.borderColor = '#cbd5e1'; });
+          var clr = document.createElement('button');
+          clr.type = 'button';
+          clr.textContent = '×';
+          clr.title = '清空';
+          clr.setAttribute('aria-label', '清空搜索');
+          clr.style.cssText = 'position:absolute;right:5px;border:0;background:#f1f5f9;color:#64748b;' +
+            'width:19px;height:19px;border-radius:50%;font-size:14px;line-height:1;' +
+            'cursor:pointer;display:none;padding:0';
+          box.appendChild(icon); box.appendChild(inp); box.appendChild(clr);
+
+          var hint = document.createElement('span');
+          hint.textContent = '支持姓或名模糊查询，点姓名可看微信群报单';
+          hint.style.cssText = 'font-size:11.5px;color:#94a3b8';
+
+          bar.appendChild(box); bar.appendChild(hint);
+
+          // 结果面板挂到 body，避免被卡片圆角/滚动容器裁切
+          var panel = document.createElement('div');
+          panel.className = 'qy-stu-panel';
+          panel.style.cssText = 'position:fixed;z-index:120;width:min(460px,92vw);max-height:60vh;' +
+            'overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;' +
+            'box-shadow:0 18px 44px rgba(15,23,42,.2);display:none;padding:8px;' +
+            'font-size:12.5px;color:#0f172a';
+          document.body.appendChild(panel);
+
+          function showPanel(on) {
+            if (on) placePanel();
+            panel.style.display = on ? 'block' : 'none';
+          }
+          function placePanel() {
+            var r = inp.getBoundingClientRect();
+            var top = r.bottom + 4;
+            var maxH = Math.min(360, window.innerHeight - top - 12);
+            if (maxH < 140) { top = Math.max(8, r.top - 4 - Math.min(360, r.top - 12)); }
+            panel.style.top = top + 'px';
+            panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + 'px';
+          }
+
+          function mkLine(txt, css) {
+            var e = document.createElement('div');
+            e.textContent = txt;
+            e.style.cssText = css || 'padding:8px 6px;color:#64748b;font-size:12px';
+            return e;
+          }
+
+          function stuCard(d) {
+            var card = document.createElement('div');
+            card.style.cssText = 'padding:9px 10px;border-radius:8px;border:1px solid #eef2f7;' +
+              'background:#fcfdff;margin-bottom:6px';
+            var top = document.createElement('div');
+            top.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+            var nm = document.createElement('span');
+            nm.textContent = d.name;
+            nm.style.cssText = 'font-weight:700;font-size:14px;color:#0f172a' +
+              (orderCache && orderCache.some(function (o) {
+                return splitOrderNames(o.name).indexOf(d.name) >= 0;
+              }) ? ';cursor:pointer;border-bottom:1px dashed #94a3b8' : '');
+            nm.addEventListener('click', function () {
+              var has = orderCache && orderCache.some(function (o) {
+                return splitOrderNames(o.name).indexOf(d.name) >= 0;
+              });
+              if (has) { showPanel(false); showOrderDialog(d.name); }
+            });
+            top.appendChild(nm);
+            if (d.campus) top.appendChild(tag(d.campus, '#eff6ff', '#1d4ed8'));
+            if (d.head) top.appendChild(tag('班主任 ' + d.head, '#f1f5f9', '#475569'));
+            if (d.bought) top.appendChild(tag('已购票', '#fff7ed', '#c2410c'));
+            if (d.paid) top.appendChild(tag('已缴费', '#ecfdf5', '#047857'));
+            card.appendChild(top);
+
+            var line = document.createElement('div');
+            line.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:7px';
+            var lb = document.createElement('span');
+            lb.textContent = '名下老师：';
+            lb.style.cssText = 'color:#64748b;font-size:12px';
+            line.appendChild(lb);
+            if (d.pairs && d.pairs.length) {
+              // 同一位老师多科目合并成一个标签：彭清（英语、语文、数学）
+              var groups = [], gmap = {};
+              d.pairs.forEach(function (p) {
+                if (!gmap[p.teacher]) {
+                  gmap[p.teacher] = { teacher: p.teacher, subs: [] };
+                  groups.push(gmap[p.teacher]);
+                }
+                if (p.sub && gmap[p.teacher].subs.indexOf(p.sub) < 0) {
+                  gmap[p.teacher].subs.push(p.sub);
+                }
+              });
+              groups.forEach(function (g) {
+                var tn = document.createElement('span');
+                tn.textContent = g.teacher + (g.subs.length ? '（' + g.subs.join('、') + '）' : '');
+                tn.style.cssText = 'display:inline-block;padding:2px 8px;border-radius:999px;' +
+                  'font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3;' +
+                  'border:1px solid #e0e7ff';
+                line.appendChild(tn);
+              });
+            } else {
+              var none = document.createElement('span');
+              none.textContent = d.noBase ? '不在学生底表，无法归属任课老师' : '底表无任课老师记录';
+              none.style.cssText = 'font-size:12px;color:#b91c1c';
+              line.appendChild(none);
+            }
+            card.appendChild(line);
+
+            var meta = [];
+            if (d.paid) meta.push('已续报 ' + (d.credits || 0) + ' 科');
+            else if (d.bought) meta.push('已购票、未续报');
+            if (d.term) meta.push('学期：' + d.term);
+            if (meta.length) {
+              var m2 = document.createElement('div');
+              m2.textContent = meta.join(' · ');
+              m2.style.cssText = 'margin-top:5px;font-size:11.5px;color:#64748b';
+              card.appendChild(m2);
+            }
+            return card;
+          }
+
+          function tag(txt, bg, color) {
+            var e = document.createElement('span');
+            e.textContent = txt;
+            e.style.cssText = 'display:inline-block;padding:1px 7px;border-radius:4px;' +
+              'font-size:11px;font-weight:600;background:' + bg + ';color:' + color;
+            return e;
+          }
+
+          function render(q) {
+            panel.textContent = '';
+            var idx = teacherData && teacherData.stu;
+            if (!idx) {
+              panel.appendChild(mkLine('正在加载学生名单…'));
+              loadTeacherData().then(function () { render(q); }).catch(function () {
+                panel.textContent = '';
+                panel.appendChild(mkLine('学生名单加载失败，请稍后重试'));
+              });
+              return;
+            }
+            var key = String(q || '').trim();
+            if (!key) { showPanel(false); return; }
+            var hits = [];
+            Object.keys(idx).forEach(function (n) {
+              var pos = n.indexOf(key);
+              if (pos < 0) return;
+              hits.push({ n: n, d: idx[n], rank: n === key ? 0 : (pos === 0 ? 1 : 2) });
+            });
+            hits.sort(function (a, b) {
+              return a.rank - b.rank || a.n.length - b.n.length ||
+                a.n.localeCompare(b.n, 'zh-Hans-CN');
+            });
+            if (!hits.length) {
+              panel.appendChild(mkLine('没有找到姓名包含「' + key + '」的学员'));
+              showPanel(true);
+              return;
+            }
+            var shown = hits.slice(0, 8);
+            shown.forEach(function (h) { panel.appendChild(stuCard(h.d)); });
+            if (hits.length > shown.length) {
+              panel.appendChild(mkLine('还有 ' + (hits.length - shown.length) +
+                ' 名学员匹配，请输入更完整的姓名'));
+            }
+            showPanel(true);
+          }
+
+          var timer = null;
+          inp.addEventListener('input', function () {
+            var q = inp.value.trim();
+            clr.style.display = q ? 'block' : 'none';
+            if (timer) window.clearTimeout(timer);
+            if (!q) { showPanel(false); return; }
+            timer = window.setTimeout(function () { render(q); }, 120);
+          });
+          inp.addEventListener('focus', function () {
+            if (inp.value.trim()) render(inp.value.trim());
+          });
+          inp.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { showPanel(false); inp.blur(); }
+          });
+          clr.addEventListener('click', function () {
+            inp.value = '';
+            clr.style.display = 'none';
+            showPanel(false);
+            inp.focus();
+          });
+          document.addEventListener('click', function (e) {
+            if (panel.style.display === 'none') return;
+            if (bar.contains(e.target) || panel.contains(e.target)) return;
+            showPanel(false);
+          });
+          window.addEventListener('resize', function () {
+            if (panel.style.display !== 'none') placePanel();
+          });
+          window.addEventListener('scroll', function () {
+            if (panel.style.display !== 'none') placePanel();
+          }, true);
+
+          head.parentNode.insertBefore(bar, head.nextSibling);
+        }
+
         // 板块重排：续报整体数据置顶，购票相关三个板块移到后面
         function markOrder(root) {
           var main = root.querySelector('main');
@@ -1096,6 +1367,7 @@
 
           markOrder(root);
           addExportButtons();
+          addStudentSearch();
           normalizeCampusText();
           decorateDialogs();
           if (teacherData) decorateTeacherTable();
