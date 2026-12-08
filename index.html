@@ -845,15 +845,49 @@
           var old = document.querySelector('.qy-order-overlay');
           if (old && old.parentNode) old.parentNode.removeChild(old);
         }
+        // 「← 返回」：关掉报单详情后，确保来源的「已缴费学生」名单弹窗回到前台
+        function backToPaidDialog() {
+          var ov = document.querySelector('.qy-order-overlay');
+          var teacher = ov ? (ov.getAttribute('data-qy-teacher') || '') : '';
+          closeOrderDialog();
+          function paidDialogOpen() {
+            var ds = document.querySelectorAll('[role="dialog"]');
+            for (var i = 0; i < ds.length; i++) {
+              var h = ds[i].querySelector('h2');
+              if (h && (h.textContent || '').indexOf('已缴费学生') >= 0) return true;
+            }
+            return false;
+          }
+          function reopen() {
+            if (!teacher || paidDialogOpen()) return;
+            var trs = document.querySelectorAll('table tbody tr');
+            for (var i = 0; i < trs.length; i++) {
+              var tr = trs[i];
+              var c0 = tr.cells && tr.cells[0], c4 = tr.cells && tr.cells[4];
+              if (!c0 || !c4) continue;
+              if ((c0.textContent || '').trim() !== teacher) continue;
+              var btn = c4.querySelector('button');
+              if (btn) { btn.click(); return; }
+            }
+          }
+          reopen();
+          window.setTimeout(reopen, 80);
+          window.setTimeout(reopen, 250);
+        }
         function showOrderDialog(name) {
           closeOrderDialog();
           var orders = (orderCache || []).filter(function (o) {
             return splitOrderNames(o.name).indexOf(name) >= 0;
           });
+          var dlg = document.querySelector('[role="dialog"]');
+          var dh = dlg && dlg.querySelector('h2');
+          var teacher = dh ? String(dh.textContent || '').split('·')[0].trim() : '';
           var ov = document.createElement('div');
           ov.className = 'qy-order-overlay';
+          ov.setAttribute('data-qy-teacher', teacher);
+          // Radix 弹窗打开时会给 body 设 pointer-events:none，遮层必须显式放开，否则按钮点不到
           ov.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.55);' +
-            'display:flex;align-items:center;justify-content:center;padding:20px';
+            'pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:20px';
           var card = document.createElement('div');
           card.style.cssText = 'background:#fff;border-radius:12px;width:min(760px,100%);' +
             'max-height:82vh;overflow:auto;box-shadow:0 24px 60px rgba(15,23,42,.35)';
@@ -879,7 +913,7 @@
             'font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer';
           back.addEventListener('mouseenter', function () { back.style.background = '#f1f5f9'; });
           back.addEventListener('mouseleave', function () { back.style.background = '#fff'; });
-          back.addEventListener('click', closeOrderDialog);
+          back.addEventListener('click', backToPaidDialog);
           hd.appendChild(h); hd.appendChild(back); hd.appendChild(cnt); hd.appendChild(x);
           card.appendChild(hd);
           var bd = document.createElement('div');
@@ -942,7 +976,7 @@
           if (nm) showOrderDialog(nm);
         });
         document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') closeOrderDialog();
+          if (e.key === 'Escape' && document.querySelector('.qy-order-overlay')) backToPaidDialog();
         });
 
         // 全站校区名归一：明昇壹城校区 → 明昇，麓谷校区 → 麓谷
