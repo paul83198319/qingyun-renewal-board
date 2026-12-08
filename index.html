@@ -438,6 +438,54 @@
             });
         }
 
+        // 应续报名单：学生底表全部学员（按姓名去重）+ 购票 / 缴费 / 续报状态
+        function exportShouldRenew() {
+          Promise.all([loadTeacherData(), loadExportData()])
+            .then(function (res) {
+              var stu = (res[0] || {}).stu || {};
+              var buyers = {};
+              (((res[1] || {}).tk || {}).buyers || []).forEach(function (b) {
+                buyers[String(b.name || '').trim()] = b;
+              });
+              var rows = [['任课老师', '学员姓名', '校区', '班主任', '学习科目',
+                '是否购票', '购票科次', '是否已缴费', '续报科次', '续报学期']];
+              var list = [];
+              Object.keys(stu).forEach(function (n) {
+                var d = stu[n];
+                if (!d || d.noBase) return; // 只导底表里的应续报学员
+                var teachers = [], subs = [];
+                (d.pairs || []).forEach(function (p) {
+                  if (p.teacher && teachers.indexOf(p.teacher) < 0) teachers.push(p.teacher);
+                  if (p.sub && subs.indexOf(p.sub) < 0) subs.push(p.sub);
+                });
+                var b = buyers[n], cc = 0;
+                if (b) {
+                  (b.records || []).forEach(function (r) { cc += Number(r.courseCount || 0); });
+                }
+                list.push({
+                  t: teachers.join('、'), n: n, campus: d.campus || '', head: d.head || '',
+                  subs: subs.join('、'), bought: d.bought ? '是' : '否', cc: d.bought ? cc : 0,
+                  paid: d.paid ? '是' : '否', credits: d.paid ? (d.credits || 0) : 0,
+                  term: d.term || ''
+                });
+              });
+              list.sort(function (a, b) {
+                var x = a.t.localeCompare(b.t, 'zh-Hans-CN');
+                if (x) return x;
+                return a.n.localeCompare(b.n, 'zh-Hans-CN');
+              });
+              list.forEach(function (x) {
+                rows.push([x.t, x.n, x.campus, x.head, x.subs, x.bought, x.cc,
+                  x.paid, x.credits, x.term]);
+              });
+              if (rows.length === 1) return alert('暂无应续报学员');
+              downloadCsv('应续报名单_' + stamp() + '.csv', rows);
+            })
+            .catch(function () {
+              alert('导出失败，请稍后重试');
+            });
+        }
+
         // 校区名显示归一：明昇壹城校区 → 明昇，麓谷校区 → 麓谷
         function normCampus(s) {
           return String(s || '')
@@ -1047,9 +1095,26 @@
           var head = h2.parentElement;
           if (!head || head.querySelector('.qy-export')) return;
           var badge = head.querySelector('span.ml-auto');
+          // 四个导出按钮 + 「共 N 位老师」保持同排：说明文字窄屏时省略号截断
+          head.style.flexWrap = 'nowrap';
+          h2.style.whiteSpace = 'nowrap';
+          h2.style.flex = '0 0 auto';
+          if (badge) {
+            badge.style.whiteSpace = 'nowrap';
+            badge.style.flex = '0 0 auto';
+          }
+          Array.prototype.forEach.call(head.querySelectorAll('span'), function (sp) {
+            if (sp.children.length) return;
+            if ((sp.textContent || '').indexOf('按任课老师统计') < 0) return;
+            sp.style.minWidth = '0';
+            sp.style.flex = '1 1 auto';
+            sp.style.overflow = 'hidden';
+            sp.style.textOverflow = 'ellipsis';
+            sp.style.whiteSpace = 'nowrap';
+          });
           var wrap = document.createElement('div');
           wrap.className = 'qy-export';
-          wrap.style.cssText = 'display:flex;gap:8px;margin-left:auto;align-items:center';
+          wrap.style.cssText = 'display:flex;gap:8px;margin-left:auto;align-items:center;flex:0 0 auto';
           function mk(label, fn) {
             var b = document.createElement('button');
             b.type = 'button';
@@ -1067,6 +1132,7 @@
             b.addEventListener('click', fn);
             return b;
           }
+          wrap.appendChild(mk('导出应续报名单', exportShouldRenew));
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
           wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
           wrap.appendChild(mk('导出已缴费名单', exportPaid));
