@@ -1,7 +1,7 @@
 {
   "source": "金山文档 | WPS云文档 - 寒春续报优惠券登记表",
   "sourceUrl": "https://www.kdocs.cn/l/caqa1C3SU1NT",
-  "syncedAt": "2026-12-05T17:58:59+08:00",
+  "syncedAt": "2026-12-11T18:15:32+08:00",
   "records": [
     {
       "date": "2026-11-27",
@@ -12,7 +12,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "徐佳琦",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-27",
@@ -23,7 +23,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "陈婷",
-      "remark": "秋季交了定金"
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-27",
@@ -34,7 +34,7 @@
       "subject": "春季语文",
       "amount": 29,
       "payee": "周全",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-28",
@@ -45,7 +45,7 @@
       "subject": "春季英语",
       "amount": 29,
       "payee": "周全",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-29",
@@ -89,7 +89,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "陈婷",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-30",
@@ -100,7 +100,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "周全",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-30",
@@ -110,8 +110,8 @@
       "courseCount": 4,
       "subject": "寒春英语语文",
       "amount": 87,
-      "payee": "周全/北北",
-      "remark": ""
+      "payee": "周全3/北北1",
+      "remark": "已交寒春定金"
     },
     {
       "date": "2026-11-30",
@@ -133,7 +133,7 @@
       "subject": "寒春语文数学",
       "amount": 116,
       "payee": "周全",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-30",
@@ -173,10 +173,10 @@
       "name": "陈梓画",
       "campus": "明昇校区",
       "grade": "六年级",
-      "courseCount": 2,
-      "subject": "寒春语文",
-      "amount": 58,
-      "payee": "北北",
+      "courseCount": 4,
+      "subject": "寒春语文数学",
+      "amount": 116,
+      "payee": "北北2/伏胜2",
       "remark": ""
     },
     {
@@ -242,7 +242,7 @@
       "courseCount": 2,
       "subject": "寒春语文",
       "amount": 58,
-      "payee": "北北/周全",
+      "payee": "北北1/周全1",
       "remark": ""
     },
     {
@@ -330,7 +330,7 @@
       "courseCount": 4,
       "subject": "寒春语文数学",
       "amount": 116,
-      "payee": "北北/付胜",
+      "payee": "北北2/付胜2",
       "remark": ""
     },
     {
@@ -375,7 +375,7 @@
       "subject": "寒春语文数学英语",
       "amount": 174,
       "payee": "北北2/周全4",
-      "remark": ""
+      "remark": "已交寒假全款，春季定金"
     },
     {
       "date": "2026-12-02",
@@ -386,7 +386,7 @@
       "subject": "寒春数学英语",
       "amount": 116,
       "payee": "周全",
-      "remark": "已交寒假全款"
+      "remark": "已交寒假全款，春季定金"
     },
     {
       "date": "2026-12-03",
@@ -418,8 +418,8 @@
       "courseCount": 4,
       "subject": "寒春语文英语",
       "amount": 116,
-      "payee": "北北/彭清",
-      "remark": ""
+      "payee": "北北2/彭清2",
+      "remark": "已交寒春定金"
     },
     {
       "date": "2026-12-03",
@@ -626,7 +626,7 @@
       "grade": "六年级",
       "courseCount": 2,
       "subject": "春季语文数学",
-      "amount": 58,
+      "amount": 57,
       "payee": "北北",
       "remark": ""
     },
@@ -661,7 +661,7 @@
       "subject": "寒春语数英",
       "amount": 174,
       "payee": "周全",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-12-03",
@@ -730,6 +730,17 @@
       "remark": ""
     },
     {
+      "date": "2026-12-06",
+      "name": "范恩铭",
+      "campus": "明昇校区",
+      "grade": "六年级",
+      "courseCount": 1,
+      "subject": "春季数学",
+      "amount": 29,
+      "payee": "陈婷",
+      "remark": "已交春季全款"
+    },
+    {
       "date": "2026-11-27",
       "name": "刘睿泓",
       "campus": "明昇校区",
@@ -738,7 +749,7 @@
       "subject": "寒春英语，数学",
       "amount": 116,
       "payee": "邵妍宇",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-29",
@@ -782,7 +793,7 @@
       "subject": "寒春数学，语文",
       "amount": 58,
       "payee": "赵光宇",
-      "remark": "员工优惠"
+      "remark": "员工优惠，已交寒春全款"
     },
     {
       "date": "2026-12-01",
@@ -792,8 +803,8 @@
       "courseCount": 6,
       "subject": "寒春语数英",
       "amount": 174,
-      "payee": "邵妍宇",
-      "remark": "员工优惠"
+      "payee": "赵光宇",
+      "remark": "员工优惠，已交寒春全款"
     },
     {
       "date": "2026-12-01",
@@ -814,7 +825,7 @@
       "courseCount": 1,
       "subject": "春季语文",
       "amount": 29,
-      "payee": "邵妍宇",
+      "payee": "曹敏",
       "remark": "员工优惠"
     },
     {
@@ -837,7 +848,7 @@
       "subject": "春季语文",
       "amount": 29,
       "payee": "邵妍宇",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-12-01",
@@ -847,7 +858,7 @@
       "courseCount": 4,
       "subject": "寒假数学英语 + 春季英语，数学",
       "amount": 116,
-      "payee": "邵妍宇，赵光宇",
+      "payee": "邵妍宇2/赵光宇2",
       "remark": ""
     },
     {
@@ -892,7 +903,7 @@
       "subject": "寒春数学英语",
       "amount": 116,
       "payee": "邵妍宇",
-      "remark": ""
+      "remark": "已交寒假全款"
     },
     {
       "date": "2026-12-02",
@@ -924,7 +935,7 @@
       "courseCount": 4,
       "subject": "寒春数学英语",
       "amount": 116,
-      "payee": "赵光宇，彭清",
+      "payee": "赵光宇2/彭清2",
       "remark": ""
     },
     {
@@ -955,7 +966,7 @@
       "campus": "明昇校区",
       "grade": "初一",
       "courseCount": 1,
-      "subject": "寒假英语",
+      "subject": "春季英语",
       "amount": 29,
       "payee": "彭清",
       "remark": ""
@@ -1024,7 +1035,7 @@
       "subject": "寒春英语",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-28",
@@ -1035,7 +1046,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-28",
@@ -1057,7 +1068,7 @@
       "subject": "寒春英语",
       "amount": 29,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-12-01",
@@ -1145,7 +1156,7 @@
       "subject": "春季语文",
       "amount": 29,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒全款"
     },
     {
       "date": "2026-11-28",
@@ -1156,7 +1167,7 @@
       "subject": "寒春语文",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-28",
@@ -1167,7 +1178,7 @@
       "subject": "寒假语文",
       "amount": 29,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交春全款"
     },
     {
       "date": "2026-11-28",
@@ -1178,7 +1189,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒春全款"
     },
     {
       "date": "2026-11-28",
@@ -1189,7 +1200,7 @@
       "subject": "寒春数学",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒假全款"
     },
     {
       "date": "2026-11-29",
@@ -1233,7 +1244,7 @@
       "subject": "寒春英语",
       "amount": 58,
       "payee": "曾智丽",
-      "remark": ""
+      "remark": "已交寒假全款"
     },
     {
       "date": "2026-12-01",
@@ -1262,9 +1273,9 @@
       "name": "罗启航",
       "campus": "麓谷校区",
       "grade": "初一",
-      "courseCount": 1,
-      "subject": "寒假数学",
-      "amount": 29,
+      "courseCount": 2,
+      "subject": "寒春数学",
+      "amount": 58,
       "payee": "曾智丽",
       "remark": ""
     },
@@ -1351,7 +1362,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "徐佳琦",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1370,7 +1381,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "陈婷",
-          "remark": "秋季交了定金"
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1389,7 +1400,7 @@
           "subject": "春季语文",
           "amount": 29,
           "payee": "周全",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1408,7 +1419,7 @@
           "subject": "春季英语",
           "amount": 29,
           "payee": "周全",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1484,7 +1495,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "陈婷",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1503,7 +1514,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "周全",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1521,8 +1532,8 @@
           "courseCount": 4,
           "subject": "寒春英语语文",
           "amount": 87,
-          "payee": "周全/北北",
-          "remark": ""
+          "payee": "周全3/北北1",
+          "remark": "已交寒春定金"
         }
       ]
     },
@@ -1560,7 +1571,7 @@
           "subject": "寒春语文数学",
           "amount": 116,
           "payee": "周全",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -1625,17 +1636,17 @@
       "name": "陈梓画",
       "campus": "明昇校区",
       "grade": "六年级",
-      "totalAmount": 58,
+      "totalAmount": 116,
       "records": [
         {
           "date": "2026-12-01",
           "name": "陈梓画",
           "campus": "明昇校区",
           "grade": "六年级",
-          "courseCount": 2,
-          "subject": "寒春语文",
-          "amount": 58,
-          "payee": "北北",
+          "courseCount": 4,
+          "subject": "寒春语文数学",
+          "amount": 116,
+          "payee": "北北2/伏胜2",
           "remark": ""
         }
       ]
@@ -1749,7 +1760,7 @@
           "courseCount": 2,
           "subject": "寒春语文",
           "amount": 58,
-          "payee": "北北/周全",
+          "payee": "北北1/周全1",
           "remark": ""
         }
       ]
@@ -1901,7 +1912,7 @@
           "courseCount": 4,
           "subject": "寒春语文数学",
           "amount": 116,
-          "payee": "北北/付胜",
+          "payee": "北北2/付胜2",
           "remark": ""
         }
       ]
@@ -1978,7 +1989,7 @@
           "subject": "寒春语文数学英语",
           "amount": 174,
           "payee": "北北2/周全4",
-          "remark": ""
+          "remark": "已交寒假全款，春季定金"
         }
       ]
     },
@@ -1997,7 +2008,7 @@
           "subject": "寒春数学英语",
           "amount": 116,
           "payee": "周全",
-          "remark": "已交寒假全款"
+          "remark": "已交寒假全款，春季定金"
         }
       ]
     },
@@ -2053,8 +2064,8 @@
           "courseCount": 4,
           "subject": "寒春语文英语",
           "amount": 116,
-          "payee": "北北/彭清",
-          "remark": ""
+          "payee": "北北2/彭清2",
+          "remark": "已交寒春定金"
         }
       ]
     },
@@ -2404,7 +2415,7 @@
       "name": "袁子涵",
       "campus": "明昇校区",
       "grade": "六年级",
-      "totalAmount": 58,
+      "totalAmount": 57,
       "records": [
         {
           "date": "2026-12-03",
@@ -2413,7 +2424,7 @@
           "grade": "六年级",
           "courseCount": 2,
           "subject": "春季语文数学",
-          "amount": 58,
+          "amount": 57,
           "payee": "北北",
           "remark": ""
         }
@@ -2472,7 +2483,7 @@
           "subject": "寒春语数英",
           "amount": 174,
           "payee": "周全",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -2591,6 +2602,25 @@
       ]
     },
     {
+      "name": "范恩铭",
+      "campus": "明昇校区",
+      "grade": "六年级",
+      "totalAmount": 29,
+      "records": [
+        {
+          "date": "2026-12-06",
+          "name": "范恩铭",
+          "campus": "明昇校区",
+          "grade": "六年级",
+          "courseCount": 1,
+          "subject": "春季数学",
+          "amount": 29,
+          "payee": "陈婷",
+          "remark": "已交春季全款"
+        }
+      ]
+    },
+    {
       "name": "刘睿泓",
       "campus": "明昇校区",
       "grade": "初二",
@@ -2605,7 +2635,7 @@
           "subject": "寒春英语，数学",
           "amount": 116,
           "payee": "邵妍宇",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -2681,7 +2711,7 @@
           "subject": "寒春数学，语文",
           "amount": 58,
           "payee": "赵光宇",
-          "remark": "员工优惠"
+          "remark": "员工优惠，已交寒春全款"
         }
       ]
     },
@@ -2699,8 +2729,8 @@
           "courseCount": 6,
           "subject": "寒春语数英",
           "amount": 174,
-          "payee": "邵妍宇",
-          "remark": "员工优惠"
+          "payee": "赵光宇",
+          "remark": "员工优惠，已交寒春全款"
         }
       ]
     },
@@ -2737,7 +2767,7 @@
           "courseCount": 1,
           "subject": "春季语文",
           "amount": 29,
-          "payee": "邵妍宇",
+          "payee": "曹敏",
           "remark": "员工优惠"
         }
       ]
@@ -2776,7 +2806,7 @@
           "subject": "春季语文",
           "amount": 29,
           "payee": "邵妍宇",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -2794,7 +2824,7 @@
           "courseCount": 4,
           "subject": "寒假数学英语 + 春季英语，数学",
           "amount": 116,
-          "payee": "邵妍宇，赵光宇",
+          "payee": "邵妍宇2/赵光宇2",
           "remark": ""
         }
       ]
@@ -2871,7 +2901,7 @@
           "subject": "寒春数学英语",
           "amount": 116,
           "payee": "邵妍宇",
-          "remark": ""
+          "remark": "已交寒假全款"
         }
       ]
     },
@@ -2927,7 +2957,7 @@
           "courseCount": 4,
           "subject": "寒春数学英语",
           "amount": 116,
-          "payee": "赵光宇，彭清",
+          "payee": "赵光宇2/彭清2",
           "remark": ""
         }
       ]
@@ -2982,7 +3012,7 @@
           "campus": "明昇校区",
           "grade": "初一",
           "courseCount": 1,
-          "subject": "寒假英语",
+          "subject": "春季英语",
           "amount": 29,
           "payee": "彭清",
           "remark": ""
@@ -3099,7 +3129,7 @@
           "subject": "寒春英语",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -3118,7 +3148,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -3156,7 +3186,7 @@
           "subject": "寒春英语",
           "amount": 29,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -3319,7 +3349,7 @@
           "subject": "春季语文",
           "amount": 29,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒全款"
         },
         {
           "date": "2026-11-28",
@@ -3330,7 +3360,7 @@
           "subject": "寒假语文",
           "amount": 29,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交春全款"
         }
       ]
     },
@@ -3349,7 +3379,7 @@
           "subject": "寒春语文",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -3368,7 +3398,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒春全款"
         }
       ]
     },
@@ -3387,7 +3417,7 @@
           "subject": "寒春数学",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒假全款"
         }
       ]
     },
@@ -3463,7 +3493,7 @@
           "subject": "寒春英语",
           "amount": 58,
           "payee": "曾智丽",
-          "remark": ""
+          "remark": "已交寒假全款"
         }
       ]
     },
@@ -3509,16 +3539,16 @@
       "name": "罗启航",
       "campus": "麓谷校区",
       "grade": "初一",
-      "totalAmount": 29,
+      "totalAmount": 58,
       "records": [
         {
           "date": "2026-12-01",
           "name": "罗启航",
           "campus": "麓谷校区",
           "grade": "初一",
-          "courseCount": 1,
-          "subject": "寒假数学",
-          "amount": 29,
+          "courseCount": 2,
+          "subject": "寒春数学",
+          "amount": 58,
           "payee": "曾智丽",
           "remark": ""
         }
