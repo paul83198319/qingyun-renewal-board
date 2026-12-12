@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612122335"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612122335">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612122339"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612122339">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -407,7 +407,7 @@
               var rows = [['学员姓名', '任课老师', '学费金额（元）', '报单时间', '来源', '报名科目', '报名学期']];
               ((d.pd || {}).qualifiedOrders || []).forEach(function (o) {
                 var nm = String(o.name || '').trim();
-                rows.push([o.name, teacherMap[nm] || '', o.amount, o.time, o.group, o.subjectText || '', o.termText || '']);
+                rows.push([o.name, teacherMap[nm] || '未匹配', o.amount, o.time, o.group, o.subjectText || '', o.termText || '']);
               });
               if (rows.length === 1) return alert('暂无已缴费记录');
               downloadCsv('已缴费名单_' + stamp() + '.csv', rows);
