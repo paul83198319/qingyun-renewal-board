@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130011"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130011">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130102"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130102">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1097,6 +1097,230 @@
           }
         }
 
+        // ==== 续报率计算：生成表格图片并复制到剪贴板 ====
+        function splitTeachers(v) {
+          return String(v || '')
+            .split(/[、，,／\/;；\s]+/)
+            .map(function (x) { return x.trim(); })
+            .filter(Boolean);
+        }
+
+        function buildRenewalRate(d) {
+          var students = ((d.st || {}).rows) || [];
+          var orders = ((d.pd || {}).qualifiedOrders) || [];
+          var tStudents = {};
+          students.forEach(function (s) {
+            var name = String(s['学生姓名'] || '').trim();
+            if (!name) return;
+            splitTeachers(s['任课老师']).forEach(function (t) {
+              if (!tStudents[t]) tStudents[t] = [];
+              if (tStudents[t].indexOf(name) < 0) tStudents[t].push(name);
+            });
+          });
+          var tWinter = {}, tSpring = {};
+          orders.forEach(function (o) {
+            var term = String(o.termText || '');
+            var hasW = term.indexOf('寒') >= 0;
+            var hasS = term.indexOf('春') >= 0;
+            if (!hasW && !hasS) return;
+            var nm = String(o.name || '').trim();
+            if (!nm) return;
+            Object.keys(tStudents).forEach(function (t) {
+              if (tStudents[t].indexOf(nm) < 0) return;
+              if (hasW) { tWinter[t] = tWinter[t] || []; if (tWinter[t].indexOf(nm) < 0) tWinter[t].push(nm); }
+              if (hasS) { tSpring[t] = tSpring[t] || []; if (tSpring[t].indexOf(nm) < 0) tSpring[t].push(nm); }
+            });
+          });
+          var rows = Object.keys(tStudents).map(function (t) {
+            var list = tStudents[t], total = list.length;
+            var wl = tWinter[t] || [], sl = tSpring[t] || [];
+            return {
+              teacher: t,
+              total: total, list: list,
+              wCount: wl.length, wList: wl,
+              sCount: sl.length, sList: sl,
+              wRate: total ? (wl.length / total) * 100 : 0,
+              sRate: total ? (sl.length / total) * 100 : 0,
+              remark: '',
+            };
+          }).sort(function (a, b) {
+            return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
+          });
+          rows.forEach(function (r, i) { r.rank = i + 1; });
+          return rows;
+        }
+
+        function drawRenewalCanvas(rows) {
+          var COLS = [
+            { w: 92, key: 'teacher' },
+            { w: 66, key: 'total' },
+            { w: 232, key: 'list' },
+            { w: 66, key: 'wCount' },
+            { w: 232, key: 'wList' },
+            { w: 78, key: 'wRate' },
+            { w: 66, key: 'sCount' },
+            { w: 232, key: 'sList' },
+            { w: 78, key: 'sRate' },
+            { w: 60, key: 'rank' },
+            { w: 112, key: 'remark' },
+          ];
+          var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
+          var titleH = 46, headH = 30, bodyH = 46;
+          var H = titleH + headH * 2 + bodyH * rows.length + 6;
+          var dpr = 2;
+          var cv = document.createElement('canvas');
+          cv.width = W * dpr;
+          cv.height = H * dpr;
+          var ctx = cv.getContext('2d');
+          ctx.scale(dpr, dpr);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, W, H);
+          ctx.textBaseline = 'middle';
+
+          // 标题
+          var now = new Date();
+          function p2(n) { return n < 10 ? '0' + n : '' + n; }
+          var stamp = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()) +
+            ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes());
+          ctx.fillStyle = '#111827';
+          ctx.font = 'bold 18px "Microsoft YaHei", "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('双十二寒春续班率教师排名（截止时间：' + stamp + '）', W / 2, titleH / 2 + 6);
+
+          // 单元格绘制工具
+          function cell(x, y, w, h, text, opt) {
+            opt = opt || {};
+            ctx.fillStyle = opt.fill || '#ffffff';
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+            ctx.fillStyle = opt.color || '#111827';
+            ctx.textAlign = opt.align || 'center';
+            ctx.font = (opt.bold ? 'bold ' : '') + (opt.size || 12) + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
+            var lines = wrapLines(ctx, text, w - 10, opt.maxLines || 1);
+            var lh = (opt.size || 12) + 3;
+            var startY = y + h / 2 - ((lines.length - 1) * lh) / 2;
+            for (var i = 0; i < lines.length; i++) {
+              var tx = opt.align === 'left' ? x + 6 : x + w / 2;
+              ctx.fillText(lines[i], tx, startY + i * lh);
+            }
+          }
+          function wrapLines(ctx2, text, maxW, maxLines) {
+            text = String(text == null ? '' : text);
+            if (!text) return [''];
+            var out = [], cur = '';
+            for (var i = 0; i < text.length; i++) {
+              var ch = text[i];
+              if (ctx2.measureText(cur + ch).width > maxW && cur) {
+                out.push(cur);
+                cur = ch;
+                if (out.length >= maxLines) break;
+              } else {
+                cur += ch;
+              }
+            }
+            if (out.length < maxLines && cur) out.push(cur);
+            if (out.length === maxLines) {
+              var full = text;
+              var shown = out.join('');
+              if (shown.length < full.length) {
+                var last = out[out.length - 1];
+                while (last.length && ctx2.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+                out[out.length - 1] = last + '…';
+              }
+            }
+            return out.slice(0, maxLines);
+          }
+
+          // 表头（合并单元格）
+          var x0 = 0, y0 = titleH;
+          var w0 = COLS[0].w;
+          cell(x0, y0, w0, headH * 2, '任课老师', { bold: true, size: 13, fill: '#f1f5f9' });
+          var x1 = x0 + COLS[0].w;
+          cell(x1, y0, COLS[1].w + COLS[2].w, headH, '秋季学生', { bold: true, size: 13, fill: '#f1f5f9' });
+          cell(x1, y0 + headH, COLS[1].w, headH, '学生人数', { bold: true, size: 12, fill: '#f8fafc' });
+          cell(x1 + COLS[1].w, y0 + headH, COLS[2].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
+          var x3 = x1 + COLS[1].w + COLS[2].w;
+          cell(x3, y0, COLS[3].w + COLS[4].w, headH, '寒假报名', { bold: true, size: 13, fill: '#f1f5f9' });
+          cell(x3, y0 + headH, COLS[3].w, headH, '报名人数', { bold: true, size: 12, fill: '#f8fafc' });
+          cell(x3 + COLS[3].w, y0 + headH, COLS[4].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
+          var x5 = x3 + COLS[3].w + COLS[4].w;
+          cell(x5, y0, COLS[5].w, headH * 2, '寒假留生率', { bold: true, size: 12, fill: '#f1f5f9' });
+          var x6 = x5 + COLS[5].w;
+          cell(x6, y0, COLS[6].w + COLS[7].w, headH, '春季报名', { bold: true, size: 13, fill: '#f1f5f9' });
+          cell(x6, y0 + headH, COLS[6].w, headH, '报名人数', { bold: true, size: 12, fill: '#f8fafc' });
+          cell(x6 + COLS[6].w, y0 + headH, COLS[7].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
+          var x8 = x6 + COLS[6].w + COLS[7].w;
+          cell(x8, y0, COLS[8].w, headH * 2, '春季留生率', { bold: true, size: 12, fill: '#f1f5f9' });
+          var x9 = x8 + COLS[8].w;
+          cell(x9, y0, COLS[9].w, headH * 2, '留生排名', { bold: true, size: 12, fill: '#f1f5f9' });
+          var x10 = x9 + COLS[9].w;
+          cell(x10, y0, COLS[10].w, headH * 2, '备注（未全额缴费情况）', { bold: true, size: 11, fill: '#f1f5f9', maxLines: 2 });
+
+          // 数据行
+          rows.forEach(function (r, i) {
+            var y = y0 + headH * 2 + i * bodyH;
+            var x = 0;
+            var cells = [
+              [r.teacher, { bold: true, size: 12 }],
+              [r.total, {}],
+              [r.list.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
+              [r.wCount, {}],
+              [r.wList.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
+              [r.wRate.toFixed(1) + '%', {}],
+              [r.sCount, {}],
+              [r.sList.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
+              [r.sRate.toFixed(1) + '%', {}],
+              [r.rank, {}],
+              [r.remark, { align: 'left', size: 10, maxLines: 3 }],
+            ];
+            cells.forEach(function (pair, ci) {
+              cell(x, y, COLS[ci].w, bodyH, pair[0], pair[1]);
+              x += COLS[ci].w;
+            });
+          });
+          return cv;
+        }
+
+        function exportRenewalRate() {
+          loadExportData()
+            .then(function (d) {
+              var rows = buildRenewalRate(d);
+              window.__qyRenewalRate = rows;
+              if (!rows.length) return alert('暂无可统计的教师数据');
+              var cv = drawRenewalCanvas(rows);
+              function saveFallback(blob) {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = '续班率教师排名_' + stamp() + '.png';
+                document.body.appendChild(a);
+                a.click();
+                window.setTimeout(function () {
+                  URL.revokeObjectURL(a.href);
+                  if (a.parentNode) a.parentNode.removeChild(a);
+                }, 1500);
+                alert('复制到剪贴板失败，已改为下载图片（可直接拖进微信）');
+              }
+              cv.toBlob(function (blob) {
+                if (!blob) return alert('图片生成失败，请重试');
+                if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+                  navigator.clipboard
+                    .write([new ClipboardItem({ 'image/png': blob })])
+                    .then(function () {
+                      alert('已生成表格图片并复制到剪贴板，可直接 Ctrl+V 粘贴到微信或文档');
+                    })
+                    .catch(function () { saveFallback(blob); });
+                } else {
+                  saveFallback(blob);
+                }
+              }, 'image/png');
+            })
+            .catch(function () {
+              alert('生成失败，请稍后重试');
+            });
+        }
+
         function addExportButtons() {
           var hs = document.querySelectorAll('h2');
           var h2 = null;
@@ -1147,6 +1371,7 @@
             b.addEventListener('click', fn);
             return b;
           }
+          wrap.appendChild(mk('续报率计算', exportRenewalRate));
           wrap.appendChild(mk('导出应续报名单', exportShouldRenew));
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
           wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
