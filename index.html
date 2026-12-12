@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612122339"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612122339">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130011"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130011">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -403,6 +403,11 @@
               (((d.st || {}).rows) || []).forEach(function (s) {
                 var k = String(s['学生姓名'] || '').trim();
                 if (k && !teacherMap[k]) teacherMap[k] = String(s['任课老师'] || '').trim();
+              });
+              // 人工指定优先（paid_rules.json -> teacherOverrides）
+              var ov = (d.pd || {}).teacherOverrides || {};
+              Object.keys(ov).forEach(function (k) {
+                if (ov[k]) teacherMap[String(k).trim()] = ov[k];
               });
               var rows = [['学员姓名', '任课老师', '学费金额（元）', '报单时间', '来源', '报名科目', '报名学期']];
               ((d.pd || {}).qualifiedOrders || []).forEach(function (o) {
