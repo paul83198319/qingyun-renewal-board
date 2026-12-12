@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612122332"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612122332">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612122335"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612122335">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -332,8 +332,8 @@
               return r.json();
             });
           }
-          return Promise.all([g('./data/tickets.json'), g('./data/paid_students.json')]).then(function (res) {
-            exportCache = { tk: res[0] || {}, pd: res[1] || {} };
+          return Promise.all([g('./data/tickets.json'), g('./data/paid_students.json'), g('./data/students.json')]).then(function (res) {
+            exportCache = { tk: res[0] || {}, pd: res[1] || {}, st: res[2] || {} };
             return exportCache;
           });
         }
@@ -398,9 +398,16 @@
         function exportPaid() {
           loadExportData()
             .then(function (d) {
-              var rows = [['学员姓名', '学费金额（元）', '报单时间', '来源', '报名科目', '报名学期']];
+              // 姓名 -> 任课老师（学生底表，一人一位老师）
+              var teacherMap = {};
+              (((d.st || {}).rows) || []).forEach(function (s) {
+                var k = String(s['学生姓名'] || '').trim();
+                if (k && !teacherMap[k]) teacherMap[k] = String(s['任课老师'] || '').trim();
+              });
+              var rows = [['学员姓名', '任课老师', '学费金额（元）', '报单时间', '来源', '报名科目', '报名学期']];
               ((d.pd || {}).qualifiedOrders || []).forEach(function (o) {
-                rows.push([o.name, o.amount, o.time, o.group, o.subjectText || '', o.termText || '']);
+                var nm = String(o.name || '').trim();
+                rows.push([o.name, teacherMap[nm] || '', o.amount, o.time, o.group, o.subjectText || '', o.termText || '']);
               });
               if (rows.length === 1) return alert('暂无已缴费记录');
               downloadCsv('已缴费名单_' + stamp() + '.csv', rows);
