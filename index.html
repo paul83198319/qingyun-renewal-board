@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131411"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131411">
+    <script type="module" crossorigin src="./assets/index-B8Cmnl4t.js?v=202612131421"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131421">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -772,12 +772,28 @@
             if (!tds || tds.length < 6) return;
             var name = (tds[0].textContent || '').trim();
             var isTotal = name.indexOf('合计') >= 0;
+            // 统一口径：优先用 React 计算出的科目级续报名单（window.__qyTeacherRenewal）
+            var REN = window.__qyTeacherRenewal || null;
+            var renPaid = null, renTotal = null;
+            if (REN) {
+              if (isTotal) {
+                var seenAll = {};
+                Object.keys(REN).forEach(function (k) {
+                  (REN[k].paid || []).forEach(function (n) { seenAll[n] = 1; });
+                });
+                renPaid = Object.keys(seenAll).length;
+              } else if (REN[name] && REN[name].paid) {
+                renPaid = REN[name].paid.length;
+              }
+            }
             var d = isTotal
               ? (teacherData.unique
                   ? { paid: teacherData.unique.paid, credits: teacherData.unique.credits,
                       total: teacherData.unique.students }
                   : teacherData.total)
               : teacherData.map[name];
+            if (d && renPaid !== null) d = { paid: renPaid, credits: d.credits, total: d.total };
+            else if (!d && renPaid !== null) d = { paid: renPaid, credits: 0, total: 0 };
             if (!d) return;
             if (isTotal) {
               var wantName = '合计（缴费按学员去重）';
@@ -871,7 +887,14 @@
             loadTeacherData().then(function () { filterPaidDialog(); }).catch(function () {});
             return;
           }
-          var allow = paidNames[teacher];
+          var allow = null;
+          // 优先用 React 计算出的科目级名单（与表格、导出完全同一口径）
+          var ren = window.__qyTeacherRenewal;
+          if (ren && ren[teacher] && ren[teacher].paid && ren[teacher].paid.length) {
+            allow = {};
+            ren[teacher].paid.forEach(function (n) { allow[n] = 1; });
+          }
+          if (!allow) allow = paidNames[teacher];
           if (!allow) return;
           var box = dlg.querySelector('div[class*="max-h-[55vh]"]');
           if (!box) return;
