@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131400"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131400">
+    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131404"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131404">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -920,6 +920,32 @@
               school.style.minWidth = '44px';
               school.style.textAlign = 'right';
             }
+            // 徽标对齐：给「已购票 / 已缴费」固定列宽，缺失时补占位，保证同名徽标纵向对齐
+            (function alignBadges() {
+              var left = kids[0];
+              if (!left || left.querySelector('.qy-badge-slots')) return;
+              var tb = left.querySelector('span[class*="bg-red-50"]');
+              var pb = left.querySelector('span[class*="bg-emerald-50"]');
+              if (!tb && !pb) return;
+              var wrap = document.createElement('span');
+              wrap.className = 'qy-badge-slots';
+              wrap.style.cssText = 'display:inline-grid;grid-template-columns:112px 68px;gap:6px;align-items:center;justify-items:center';
+              function slot(el, w) {
+                var holder = document.createElement('span');
+                holder.style.cssText = 'display:flex;justify-content:center';
+                if (el) {
+                  el.style.minWidth = w + 'px';
+                  el.style.textAlign = 'center';
+                  el.style.justifyContent = 'center';
+                  holder.appendChild(el);
+                }
+                return holder;
+              }
+              wrap.appendChild(slot(tb, 112));
+              wrap.appendChild(slot(pb, 68));
+              left.appendChild(wrap);
+              left.style.flexWrap = 'nowrap';
+            })();
             if (row.querySelector('.qy-term')) return;
             var nameEl = row.querySelector('div:first-child span.font-medium');
             var nm = nameEl ? (nameEl.textContent || '').trim() : '';
