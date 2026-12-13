@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131122"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131122">
+    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131400"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131400">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1240,37 +1240,142 @@
 
         // ==== 续报率表：统一数据模型（Excel 与图片共用）====
         // ==== 续报率表：统一数据模型（Excel 与图片共用，13 列）====
+        // 科目归一
+        var QY_SUBJ_KEY = { '语': '语', '数': '数', '英': '英', '物': '物', '化': '化' };
+        var QY_SUBJ_FULL = { '语文': '语', '数学': '数', '英语': '英', '物理': '物', '化学': '化' };
+
+        function qySplit(v) {
+          return String(v || '').split(/[、，,&＆＋+\/／;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+        }
+
+        // 从「报名科目」取科目键；"语数"→[语,数]，"数学&英语"→[数,英]
+        function qySubjectKeys(text) {
+          var out = {};
+          qySplit(text).forEach(function (tok) {
+            if (QY_SUBJ_FULL[tok]) { out[QY_SUBJ_FULL[tok]] = 1; return; }
+            for (var i = 0; i < tok.length; i++) {
+              var ch = tok.charAt(i);
+              if (QY_SUBJ_KEY[ch]) out[ch] = 1;
+            }
+          });
+          return Object.keys(out);
+        }
+
+        // 学期归一：秋/寒/春
+        function qyTerms(text) {
+          var t = String(text || ''), out = {};
+          if (t.indexOf('秋') >= 0) out['秋'] = 1;
+          if (t.indexOf('寒') >= 0) out['寒'] = 1;
+          if (t.indexOf('春') >= 0) out['春'] = 1;
+          return Object.keys(out);
+        }
+
+        // 解析备注里的「科目 × 学期」，如「秋季数学6次课，寒假英语10次课」
+        // 返回 { 数: ['秋'], 英: ['寒'] }
+        function qyRemarkSubjectTerms(remark) {
+          var res = {};
+          var txt = String(remark || '');
+          var seq = [];
+          var re1 = /(秋|寒|春)(?:季|假)?\s*([语数英物化]{1,8})/g, m;
+          while ((m = re1.exec(txt)) !== null) seq.push({ pos: m.index, term: m[1], subj: m[2] });
+          var re2 = /([语数英物化]{1,8})[^，。；;：\s\r\n]{0,4}?(秋|寒|春)(?:季|假)?/g;
+          while ((m = re2.exec(txt)) !== null) seq.push({ pos: m.index, term: m[2], subj: m[1] });
+          seq.sort(function (a, b) { return a.pos - b.pos; });
+          seq.forEach(function (it) {
+            qySubjectKeys(it.subj).forEach(function (k) {
+              res[k] = res[k] || [];
+              if (res[k].indexOf(it.term) < 0) res[k].push(it.term);
+            });
+          });
+          return res;
+        }
+
+        // 老师 → 主教科目（用底表里"单老师"行统计，取众数）
+        function qyTeacherSubjects(students) {
+          var cnt = {};
+          students.forEach(function (r) {
+            var ts = qySplit(r['任课老师']);
+            var subs = qySplit(r['学习科目']).filter(function (x) { return x !== '未标注'; });
+            if (ts.length !== 1 || !subs.length) return;
+            var t = ts[0];
+            cnt[t] = cnt[t] || {};
+            subs.forEach(function (x) { cnt[t][x] = (cnt[t][x] || 0) + 1; });
+          });
+          var map = {};
+          Object.keys(cnt).forEach(function (t) {
+            var best = null, bestN = -1;
+            Object.keys(cnt[t]).forEach(function (x) {
+              if (cnt[t][x] > bestN) { bestN = cnt[t][x]; best = x; }
+            });
+            if (best && QY_SUBJ_FULL[best]) map[t] = QY_SUBJ_FULL[best];
+          });
+          return map;
+        }
+
         function buildRateRows(d) {
           var students = ((d.st || {}).rows) || [];
           var orders = ((d.pd || {}).qualifiedOrders) || [];
           var paidAll = {};
           ((d.pd || {}).paidNamesAll || []).forEach(function (n) { paidAll[String(n).trim()] = 1; });
           var noteMap = (d.pd || {}).notesByStudent || {};
-          function splitT(v) {
-            return String(v || '').split(/[、，,／\/;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
-          }
+          var tSubj = qyTeacherSubjects(students);
+
           var tStudents = {};
           students.forEach(function (st) {
             var name = String(st['学生姓名'] || '').trim();
             if (!name) return;
-            splitT(st['任课老师']).forEach(function (t) {
+            qySplit(st['任课老师']).forEach(function (t) {
               if (!tStudents[t]) tStudents[t] = [];
               if (tStudents[t].indexOf(name) < 0) tStudents[t].push(name);
             });
           });
+
+          // 每张报单 → {科目: [学期]}
+          function termOf(o) {
+            var bySubj = qyRemarkSubjectTerms(o.remark || '');
+            if (!Object.keys(bySubj).length) {
+              var subs = qySubjectKeys(o.subjectText);
+              var terms = qyTerms(o.termText);
+              bySubj = {};
+              subs.forEach(function (k) { bySubj[k] = terms.slice(); });
+            }
+            return bySubj;
+          }
+
           var tWinter = {}, tSpring = {};
           orders.forEach(function (o) {
-            var term = String(o.termText || '');
-            var hasW = term.indexOf('寒') >= 0, hasS = term.indexOf('春') >= 0;
-            if (!hasW && !hasS) return;
             var nm = String(o.name || '').trim();
             if (!nm) return;
+            var bySubj = termOf(o);
+            var hasAny = Object.keys(bySubj).length > 0;
             Object.keys(tStudents).forEach(function (t) {
               if (tStudents[t].indexOf(nm) < 0) return;
-              if (hasW) { tWinter[t] = tWinter[t] || []; if (tWinter[t].indexOf(nm) < 0) tWinter[t].push(nm); }
-              if (hasS) { tSpring[t] = tSpring[t] || []; if (tSpring[t].indexOf(nm) < 0) tSpring[t].push(nm); }
+              var ts = tSubj[t];
+              var inW = false, inS = false;
+              if (!ts || !hasAny) {
+                // 老师科目未知或报单科目缺失 → 退回按学期判断（避免误删真实续报）
+                var terms = qyTerms(o.termText);
+                inW = terms.indexOf('寒') >= 0;
+                inS = terms.indexOf('春') >= 0;
+              } else if (bySubj[ts]) {
+                inW = bySubj[ts].indexOf('寒') >= 0;
+                inS = bySubj[ts].indexOf('春') >= 0;
+              } else {
+                // 备注没写到该科 → 回退：报单科目含该科时按报名学期算；不含则不计
+                var subs0 = qySubjectKeys(o.subjectText);
+                if (subs0.indexOf(ts) < 0) {
+                  inW = false; inS = false;
+                } else {
+                  var t0 = qyTerms(o.termText);
+                  inW = t0.indexOf('寒') >= 0;
+                  inS = t0.indexOf('春') >= 0;
+                }
+              }
+              if (inW) { tWinter[t] = tWinter[t] || []; if (tWinter[t].indexOf(nm) < 0) tWinter[t].push(nm); }
+              if (inS) { tSpring[t] = tSpring[t] || []; if (tSpring[t].indexOf(nm) < 0) tSpring[t].push(nm); }
             });
           });
+
           var rows = Object.keys(tStudents).map(function (t) {
             var list = tStudents[t], total = list.length;
             var wl = tWinter[t] || [], sl = tSpring[t] || [];
