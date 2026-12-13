@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-Ci0AzJXl.js?v=202612131509"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131509">
+    <script type="module" crossorigin src="./assets/index-Ci0AzJXl.js?v=202612131524"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131524">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1192,9 +1192,10 @@
               sRate: total ? (sl.length / total) * 100 : 0,
               remark: '',
             };
-          }).sort(function (a, b) {
-            return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
-          });
+          }).filter(function (r) { return !QY_HIDDEN_TEACHERS[r.teacher]; })
+            .sort(function (a, b) {
+              return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
+            });
           rows.forEach(function (r, i) { r.rank = i + 1; });
           return rows;
         }
@@ -1289,6 +1290,11 @@
 
         // ==== 续报率表：统一数据模型（Excel 与图片共用）====
         // ==== 续报率表：统一数据模型（Excel 与图片共用，13 列）====
+        // 排名表需隐去的老师（不显示任何数据）
+        var QY_HIDDEN_TEACHERS = {
+          '李利特密': 1, '孙楠': 1, '黄雄彪': 1, '孙明': 1,
+          '黄芳愉': 1, '陈嘉辉': 1, '梁雨婷': 1, '李培': 1
+        };
         // 科目归一
         var QY_SUBJ_KEY = { '语': '语', '数': '数', '英': '英', '物': '物', '化': '化' };
         var QY_SUBJ_FULL = { '语文': '语', '数学': '数', '英语': '英', '物理': '物', '化学': '化' };
@@ -1464,9 +1470,10 @@
               remark: noteLines.join('\n'),
               rank: 0,
             };
-          }).sort(function (a, b) {
-            return b.stayRate - a.stayRate || b.sRate - a.sRate || b.total - a.total;
-          });
+          }).filter(function (r) { return !QY_HIDDEN_TEACHERS[r.teacher]; })
+            .sort(function (a, b) {
+              return b.stayRate - a.stayRate || b.sRate - a.sRate || b.total - a.total;
+            });
           rows.forEach(function (r, i) { r.rank = i + 1; });
           return rows;
         }
