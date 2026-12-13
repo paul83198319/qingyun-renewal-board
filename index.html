@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130945"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130945">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130950"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130950">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1447,6 +1447,30 @@
           ]);
         }
 
+        function showToast(msg, ms) {
+          var t = document.getElementById('qy-toast');
+          if (!t) {
+            t = document.createElement('div');
+            t.id = 'qy-toast';
+            t.style.cssText =
+              'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:9999;' +
+              'background:rgba(15,23,42,.92);color:#fff;font-size:13px;line-height:1.5;' +
+              'padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);' +
+              'max-width:82vw;text-align:center;white-space:pre-line;pointer-events:none';
+            document.body.appendChild(t);
+          }
+          t.textContent = msg;
+          t.style.display = 'block';
+          if (t._timer) window.clearTimeout(t._timer);
+          t._timer = window.setTimeout(function () { t.style.display = 'none'; }, ms || 4000);
+        }
+
+        function openWeChatWindow() {
+          // 唤起微信窗口：weixin:// 已由 Weixin.exe 注册（HKCU\Software\Classes\weixin）
+          // 必须用顶层跳转（iframe 会被浏览器拦截）；浏览器首次会弹「是否打开 Weixin」
+          try { window.location.href = 'weixin://'; } catch (e) {}
+        }
+
         function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
@@ -1485,15 +1509,16 @@
                   navigator.clipboard
                     .write([new ClipboardItem({ 'image/png': blob })])
                     .then(function () {
-                      alert('表格图片已复制，打开微信聊天窗口按 Ctrl+V 即可粘贴');
+                      showToast('已复制为 PNG 图片\n正在唤起微信：若弹出「是否打开 Weixin」请点允许；\n若微信没自动弹出，请手动切到微信，选好联系人后按 Ctrl+V', 7000);
+                      window.setTimeout(openWeChatWindow, 250);
                     })
                     .catch(function () {
                       saveImage(blob);
-                      alert('复制到剪贴板失败，已改为下载图片（可直接拖进微信）');
+                      showToast('复制到剪贴板失败，已改为下载图片（可直接拖进微信）', 6000);
                     });
                 } else {
                   saveImage(blob);
-                  alert('当前浏览器不支持复制图片，已改为下载图片（可直接拖进微信）');
+                  showToast('当前浏览器不支持复制图片，已改为下载图片（可直接拖进微信）', 6000);
                 }
               }, 'image/png');
             })
