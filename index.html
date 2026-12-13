@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130939"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130939">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130945"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130945">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1283,12 +1283,189 @@
           return cv;
         }
 
+        // ==== 极简 XLSX 生成（无外部依赖，ZIP store + OOXML）====
+        function crc32(u8) {
+          if (!crc32.table) {
+            var t = new Uint32Array(256);
+            for (var n = 0; n < 256; n++) {
+              var c = n;
+              for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+              t[n] = c >>> 0;
+            }
+            crc32.table = t;
+          }
+          var crc = -1;
+          for (var i = 0; i < u8.length; i++) crc = (crc >>> 8) ^ crc32.table[(crc ^ u8[i]) & 0xff];
+          return (crc ^ -1) >>> 0;
+        }
+
+        function makeZip(entries) {
+          var enc = new TextEncoder();
+          var parts = [], central = [], offset = 0;
+          function u16(v) { return [v & 255, (v >> 8) & 255]; }
+          function u32(v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; }
+          entries.forEach(function (e) {
+            var nameB = enc.encode(e.name);
+            var data = e.data;
+            var crc = crc32(data);
+            var head = new Uint8Array([].concat(
+              u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0),
+              u32(crc), u32(data.length), u32(data.length), u16(nameB.length), u16(0)
+            ));
+            var full = new Uint8Array(head.length + nameB.length);
+            full.set(head, 0);
+            full.set(nameB, head.length);
+            parts.push(full, data);
+            central.push({ nameB: nameB, crc: crc, size: data.length, offset: offset });
+            offset += full.length + data.length;
+          });
+          var cdStart = offset, cdSize = 0;
+          central.forEach(function (c) {
+            var rec = new Uint8Array(46 + c.nameB.length), p = 0;
+            function w32(v) { rec[p++] = v & 255; rec[p++] = (v >> 8) & 255; rec[p++] = (v >> 16) & 255; rec[p++] = (v >>> 24) & 255; }
+            function w16(v) { rec[p++] = v & 255; rec[p++] = (v >> 8) & 255; }
+            w32(0x02014b50); w16(20); w16(20); w16(0x0800); w16(0); w16(0); w16(0);
+            w32(c.crc); w32(c.size); w32(c.size);
+            w16(c.nameB.length); w16(0); w16(0); w16(0); w16(0); w32(0); w32(c.offset);
+            rec.set(c.nameB, p);
+            parts.push(rec);
+            cdSize += rec.length;
+          });
+          var eocd = new Uint8Array(22), q = 0;
+          function e32(v) { eocd[q++] = v & 255; eocd[q++] = (v >> 8) & 255; eocd[q++] = (v >> 16) & 255; eocd[q++] = (v >>> 24) & 255; }
+          function e16(v) { eocd[q++] = v & 255; eocd[q++] = (v >> 8) & 255; }
+          e32(0x06054b50); e16(0); e16(0);
+          e16(central.length); e16(central.length);
+          e32(cdSize); e32(cdStart); e16(0);
+          parts.push(eocd);
+          return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        }
+
+        function xmlEsc(s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+        }
+
+        function buildRateXlsx(rows) {
+          var enc = new TextEncoder();
+          var COLS = 'ABCDEFGHIJK';
+          function strCell(ref, text, st) {
+            return '<c r="' + ref + '" t="inlineStr"' + (st ? ' s="' + st + '"' : '') +
+              '><is><t xml:space="preserve">' + xmlEsc(text) + '</t></is></c>';
+          }
+          function numCell(ref, num, st) {
+            return '<c r="' + ref + '"' + (st ? ' s="' + st + '"' : '') + '><v>' + num + '</v></c>';
+          }
+          var sheet = [];
+          sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+          sheet.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+          sheet.push('<dimension ref="A1:K' + (2 + rows.length) + '"/>');
+          sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+          sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
+          var widths = [12, 10, 42, 10, 42, 12, 10, 42, 12, 10, 24];
+          sheet.push('<cols>' + widths.map(function (w, i) {
+            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
+          }).join('') + '</cols>');
+          sheet.push('<sheetData>');
+          // 表头第 1 行（合并）
+          sheet.push('<row r="1" ht="26" customHeight="1">' +
+            strCell('A1', '任课老师', 1) + strCell('B1', '秋季学生', 1) + strCell('D1', '寒假报名', 1) +
+            strCell('F1', '寒假留生率', 1) + strCell('G1', '春季报名', 1) + strCell('I1', '春季留生率', 1) +
+            strCell('J1', '留生排名', 1) + strCell('K1', '备注（未全额缴费情况）', 1) + '</row>');
+          // 表头第 2 行
+          sheet.push('<row r="2" ht="22" customHeight="1">' +
+            strCell('B2', '学生人数', 1) + strCell('C2', '学生名单', 1) +
+            strCell('D2', '报名人数', 1) + strCell('E2', '学生名单', 1) +
+            strCell('G2', '报名人数', 1) + strCell('H2', '学生名单', 1) + '</row>');
+          rows.forEach(function (r, i) {
+            var rn = i + 3;
+            sheet.push('<row r="' + rn + '" ht="30" customHeight="1">' +
+              strCell('A' + rn, r.teacher, 0) +
+              numCell('B' + rn, r.total) +
+              strCell('C' + rn, r.list.join('、'), 2) +
+              numCell('D' + rn, r.wCount) +
+              strCell('E' + rn, r.wList.join('、'), 2) +
+              strCell('F' + rn, r.wRate.toFixed(1) + '%', 0) +
+              numCell('G' + rn, r.sCount) +
+              strCell('H' + rn, r.sList.join('、'), 2) +
+              strCell('I' + rn, r.sRate.toFixed(1) + '%', 0) +
+              numCell('J' + rn, r.rank) +
+              strCell('K' + rn, r.remark, 2) + '</row>');
+          });
+          sheet.push('</sheetData>');
+          sheet.push('<mergeCells count="8"><mergeCell ref="A1:A2"/><mergeCell ref="B1:C1"/><mergeCell ref="D1:E1"/>' +
+            '<mergeCell ref="F1:F2"/><mergeCell ref="G1:H1"/><mergeCell ref="I1:I2"/><mergeCell ref="J1:J2"/><mergeCell ref="K1:K2"/></mergeCells>');
+          sheet.push('</worksheet>');
+
+          var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font><font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
+            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+            '<borders count="1"><border/></borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+            '<cellXfs count="3">' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+            '</cellXfs>' +
+            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+            '</styleSheet>';
+
+          var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="续班率排名" sheetId="1" r:id="rId1"/></sheets></workbook>';
+
+          var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+            '</Types>';
+
+          var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+            '</Relationships>';
+
+          var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+            '</Relationships>';
+
+          return makeZip([
+            { name: '[Content_Types].xml', data: enc.encode(ct) },
+            { name: '_rels/.rels', data: enc.encode(rels) },
+            { name: 'xl/workbook.xml', data: enc.encode(workbook) },
+            { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
+            { name: 'xl/styles.xml', data: enc.encode(styles) },
+            { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet.join('')) },
+          ]);
+        }
+
         function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
               var rows = buildRenewalRate(d);
               window.__qyRenewalRate = rows;
               if (!rows.length) return alert('暂无可统计的教师数据');
+              if (mode === 'download') {
+                var xlsx = buildRateXlsx(rows);
+                var ax = document.createElement('a');
+                ax.href = URL.createObjectURL(xlsx);
+                ax.download = '续班率教师排名_' + stamp() + '.xlsx';
+                document.body.appendChild(ax);
+                ax.click();
+                window.setTimeout(function () {
+                  URL.revokeObjectURL(ax.href);
+                  if (ax.parentNode) ax.parentNode.removeChild(ax);
+                }, 1500);
+                return;
+              }
               var cv = drawRenewalCanvas(rows);
               function saveImage(blob) {
                 var a = document.createElement('a');
@@ -1303,10 +1480,6 @@
               }
               cv.toBlob(function (blob) {
                 if (!blob) return alert('图片生成失败，请重试');
-                if (mode === 'download') {
-                  saveImage(blob);
-                  return;
-                }
                 // 复制到剪贴板（可直接粘贴到微信/文档），失败则退回下载
                 if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
                   navigator.clipboard
@@ -1404,7 +1577,7 @@
             });
             return it;
           }
-          menu.appendChild(menuItem('下载表单', function () { exportRenewalRate('download'); }));
+          menu.appendChild(menuItem('下载表单（Excel）', function () { exportRenewalRate('download'); }));
           menu.appendChild(menuItem('复制表单到微信', function () { exportRenewalRate('copy'); }));
           var menuOpen = false;
           rateBtn.addEventListener('click', function (e) {
