@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131404"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131404">
+    <script type="module" crossorigin src="./assets/index-CPdje6eE.js?v=202612131411"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131411">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1472,9 +1472,13 @@
           var probe = document.createElement('canvas').getContext('2d');
           var layouts = rows.map(function (r) {
             probe.font = LIST_FONT;
-            var l1 = namesWrap(probe, r.list, COLS[2].w - 12, 12, paidAll);
-            var l2 = namesWrap(probe, r.wList, COLS[4].w - 12, 12, paidAll);
-            var l3 = namesWrap(probe, r.sList, COLS[7].w - 12, 12, paidAll);
+            // 红字 = 该老师名下真正续报寒/春的学生（按科目判定后的名单）
+            var paidRow = {};
+            r.wList.forEach(function (n) { paidRow[n] = 1; });
+            r.sList.forEach(function (n) { paidRow[n] = 1; });
+            var l1 = namesWrap(probe, r.list, COLS[2].w - 12, 12, paidRow);
+            var l2 = namesWrap(probe, r.wList, COLS[4].w - 12, 12, paidRow);
+            var l3 = namesWrap(probe, r.sList, COLS[7].w - 12, 12, paidRow);
             probe.font = NOTE_FONT;
             var noteLines = [];
             r.noteLines.forEach(function (line) {
@@ -1634,10 +1638,10 @@
               xmlEsc(text) + '</t></is></c>';
           }
           function cellNum(ref, num, st) { return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>'; }
-          function cellRich(ref, names, st) {
+          function cellRich(ref, names, st, paidRow) {
             var runs = names.map(function (n, i) {
               return '<r><rPr><sz val="11"/><rFont val="微软雅黑"/>' +
-                (paidAll[n] ? '<color rgb="FFFF0000"/>' : '') +
+                (paidRow && paidRow[n] ? '<color rgb="FFFF0000"/>' : '') +
                 '</rPr><t xml:space="preserve">' + xmlEsc((i ? '、' : '') + n) + '</t></r>';
             }).join('');
             return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is>' + runs + '</is></c>';
@@ -1713,6 +1717,9 @@
               1
             );
             var ht = Math.min(409, Math.max(34, lines * 14 + 6));
+            var paidRow = {};
+            r.wList.forEach(function (n) { paidRow[n] = 1; });
+            r.sList.forEach(function (n) { paidRow[n] = 1; });
             sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">');
             for (var c = 0; c < 13; c++) {
               var b = borderId('thin', isLast ? 'thick' : 'thin', c === 0 ? 'thick' : 'thin',
@@ -1721,7 +1728,7 @@
               var ref = KEYS[c] + rn;
               if (c === 0) sheet.push(cellStr(ref, r.teacher, st));
               else if (c === 1) sheet.push(cellNum(ref, r.total, st));
-              else if (c === 2) sheet.push(cellRich(ref, r.list, st));
+              else if (c === 2) sheet.push(cellRich(ref, r.list, st, paidRow));
               else if (c === 3) sheet.push(cellNum(ref, r.wCount, st));
               else if (c === 4) sheet.push(cellStr(ref, r.wList.join('、'), st));
               else if (c === 5) sheet.push(cellStr(ref, r.wRate.toFixed(1) + '%', st));
