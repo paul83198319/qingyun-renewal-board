@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-B8Cmnl4t.js?v=202612131421"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131421">
+    <script type="module" crossorigin src="./assets/index-Ci0AzJXl.js?v=202612131509"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131509">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1325,15 +1325,26 @@
           var res = {};
           var txt = String(remark || '');
           var seq = [];
-          var re1 = /(秋|寒|春)(?:季|假)?\s*([语数英物化]{1,8})/g, m;
+          // 「寒春」「春秋」等连写视为两个学期
+          var TERM_UNIT = '(寒春|春秋|秋寒|寒|春|秋)';
+          var re1 = new RegExp(TERM_UNIT + '(?:季|假)?\\s*([语数英物化]{1,8})', 'g'), m;
           while ((m = re1.exec(txt)) !== null) seq.push({ pos: m.index, term: m[1], subj: m[2] });
-          var re2 = /([语数英物化]{1,8})[^，。；;：\s\r\n]{0,4}?(秋|寒|春)(?:季|假)?/g;
+          var re2 = new RegExp('([语数英物化]{1,8})[^，。；;：\\s\\r\\n]{0,4}?' + TERM_UNIT + '(?:季|假)?', 'g');
           while ((m = re2.exec(txt)) !== null) seq.push({ pos: m.index, term: m[2], subj: m[1] });
           seq.sort(function (a, b) { return a.pos - b.pos; });
+          function splitTerms(t) {
+            var out = [];
+            if (t.indexOf('寒') >= 0) out.push('寒');
+            if (t.indexOf('春') >= 0) out.push('春');
+            if (t.indexOf('秋') >= 0) out.push('秋');
+            return out;
+          }
           seq.forEach(function (it) {
             qySubjectKeys(it.subj).forEach(function (k) {
               res[k] = res[k] || [];
-              if (res[k].indexOf(it.term) < 0) res[k].push(it.term);
+              splitTerms(it.term).forEach(function (tm) {
+                if (res[k].indexOf(tm) < 0) res[k].push(tm);
+              });
             });
           });
           return res;
@@ -1554,7 +1565,7 @@
             lines.forEach(function (line, li) {
               var cx = x + 6;
               line.forEach(function (seg) {
-                ctx.fillStyle = seg.paid ? '#dc2626' : '#334155';
+                ctx.fillStyle = seg.paid ? '#B91C1C' : '#1F2937';
                 ctx.fillText(seg.t, cx, startY + li * lh);
                 cx += ctx.measureText(seg.t).width;
               });
@@ -1594,7 +1605,8 @@
           var y = y0 + headH * 2;
           rows.forEach(function (r, i) {
             var L = layouts[i], h = L.h, cx = 0;
-            function put(w, draw) { box(cx, y, w, h); draw(cx, y, w, h); cx += w; }
+            var rowFill = i < 3 ? '#D9EEDF' : (i >= rows.length - 3 ? '#FADDDD' : '#ffffff');
+            function put(w, draw) { box(cx, y, w, h, rowFill); draw(cx, y, w, h); cx += w; }
             put(COLS[0].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.teacher, { bold: true, size: 12 }); });
             put(COLS[1].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.total, { size: 12 }); });
             put(COLS[2].w, function (x, yy, w, hh) { richLines(x, yy, w, hh, L.l1, LIST_FONT); });
@@ -1642,15 +1654,16 @@
           }
           var xfXml = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
             '<alignment horizontal="center" vertical="center"/></xf>'];
-          var xfCache = { '0|0|center': 0 };
-          function styleId(fontId, borderIdx, align) {
-            var key = fontId + '|' + borderIdx + '|' + align;
+          var xfCache = { '0|0|0|center': 0 };
+          function styleId(fontId, borderIdx, fillId, align) {
+            fillId = fillId || 0;
+            var key = fontId + '|' + borderIdx + '|' + fillId + '|' + align;
             if (xfCache[key] !== undefined) return xfCache[key];
             var al = align === 'left'
               ? '<alignment horizontal="left" vertical="center" wrapText="1"/>'
               : '<alignment horizontal="center" vertical="center" wrapText="1"/>';
-            xfXml.push('<xf numFmtId="0" fontId="' + fontId + '" fillId="0" borderId="' + borderIdx +
-              '" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' + al + '</xf>');
+            xfXml.push('<xf numFmtId="0" fontId="' + fontId + '" fillId="' + fillId + '" borderId="' + borderIdx +
+              '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + al + '</xf>');
             xfCache[key] = xfXml.length - 1;
             return xfCache[key];
           }
@@ -1718,13 +1731,13 @@
           sheet.push('<row r="1" ht="28" customHeight="1">');
           HEAD_ROWS[0].forEach(function (v, c) {
             var e = headEdges[0][c];
-            sheet.push(cellStr(KEYS[c] + '1', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center')));
+            sheet.push(cellStr(KEYS[c] + '1', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 0, 'center')));
           });
           sheet.push('</row>');
           sheet.push('<row r="2" ht="24" customHeight="1">');
           HEAD_ROWS[1].forEach(function (v, c) {
             var e = headEdges[1][c];
-            sheet.push(cellStr(KEYS[c] + '2', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center')));
+            sheet.push(cellStr(KEYS[c] + '2', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 0, 'center')));
           });
           sheet.push('</row>');
 
@@ -1743,11 +1756,13 @@
             var paidRow = {};
             r.wList.forEach(function (n) { paidRow[n] = 1; });
             r.sList.forEach(function (n) { paidRow[n] = 1; });
+            // 底色：前 3 名浅绿(fill 2)、后 3 名浅红(fill 3)
+            var fillId = i < 3 ? 2 : (i >= rows.length - 3 ? 3 : 0);
             sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">');
             for (var c = 0; c < 13; c++) {
               var b = borderId('thin', isLast ? 'thick' : 'thin', c === 0 ? 'thick' : 'thin',
                 c === 12 ? 'thick' : 'thin');
-              var st = styleId(0, b, LEFT_COLS[c] ? 'left' : 'center');
+              var st = styleId(0, b, fillId, LEFT_COLS[c] ? 'left' : 'center');
               var ref = KEYS[c] + rn;
               if (c === 0) sheet.push(cellStr(ref, r.teacher, st));
               else if (c === 1) sheet.push(cellNum(ref, r.total, st));
@@ -1776,7 +1791,12 @@
             '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
             '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font>' +
             '<font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
-            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+            '<fills count="4">' +
+            '<fill><patternFill patternType="none"/></fill>' +
+            '<fill><patternFill patternType="gray125"/></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFD9EEDF"/><bgColor indexed="64"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFFADDDD"/><bgColor indexed="64"/></patternFill></fill>' +
+            '</fills>' +
             '<borders count="' + borderXml.length + '">' + borderXml.join('') + '</borders>' +
             '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
             '<cellXfs count="' + xfXml.length + '">' + xfXml.join('') + '</cellXfs>' +
@@ -1870,8 +1890,9 @@
                 }
               }, 'image/png');
             })
-            .catch(function () {
-              alert('生成失败，请稍后重试');
+            .catch(function (err) {
+              console.error('[续报率导出失败]', err);
+              alert('生成失败：' + (err && err.message ? err.message : '请稍后重试'));
             });
         }
 
