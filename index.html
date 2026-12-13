@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130950"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130950">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612131024"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131024">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1471,14 +1471,401 @@
           try { window.location.href = 'weixin://'; } catch (e) {}
         }
 
+        // ==== 续报率表：统一数据模型（Excel 与图片共用）====
+        function buildRateRows(d) {
+          var students = ((d.st || {}).rows) || [];
+          var orders = ((d.pd || {}).qualifiedOrders) || [];
+          var paidAll = {};
+          ((d.pd || {}).paidNamesAll || []).forEach(function (n) {
+            paidAll[String(n).trim()] = 1;
+          });
+          var noteMap = (d.pd || {}).notesByStudent || {};
+          function splitT(v) {
+            return String(v || '').split(/[、，,／\/;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+          }
+          var tStudents = {};
+          students.forEach(function (s) {
+            var name = String(s['学生姓名'] || '').trim();
+            if (!name) return;
+            splitT(s['任课老师']).forEach(function (t) {
+              if (!tStudents[t]) tStudents[t] = [];
+              if (tStudents[t].indexOf(name) < 0) tStudents[t].push(name);
+            });
+          });
+          var tWinter = {}, tSpring = {};
+          orders.forEach(function (o) {
+            var term = String(o.termText || '');
+            var hasW = term.indexOf('寒') >= 0, hasS = term.indexOf('春') >= 0;
+            if (!hasW && !hasS) return;
+            var nm = String(o.name || '').trim();
+            if (!nm) return;
+            Object.keys(tStudents).forEach(function (t) {
+              if (tStudents[t].indexOf(nm) < 0) return;
+              if (hasW) { tWinter[t] = tWinter[t] || []; if (tWinter[t].indexOf(nm) < 0) tWinter[t].push(nm); }
+              if (hasS) { tSpring[t] = tSpring[t] || []; if (tSpring[t].indexOf(nm) < 0) tSpring[t].push(nm); }
+            });
+          });
+          var rows = Object.keys(tStudents).map(function (t) {
+            var list = tStudents[t], total = list.length;
+            var wl = tWinter[t] || [], sl = tSpring[t] || [];
+            var stay = {};
+            wl.forEach(function (n) { stay[n] = 1; });
+            sl.forEach(function (n) { stay[n] = 1; });
+            var noteLines = [];
+            list.forEach(function (n) {
+              var ns = noteMap[n];
+              if (ns && ns.length) {
+                var uniq = [];
+                ns.forEach(function (s) { if (uniq.indexOf(s) < 0) uniq.push(s); });
+                noteLines.push(n + '：' + uniq.join('；'));
+              }
+            });
+            return {
+              teacher: t, total: total, list: list,
+              wCount: wl.length, wList: wl,
+              sCount: sl.length, sList: sl,
+              wRate: total ? (wl.length / total) * 100 : 0,
+              sRate: total ? (sl.length / total) * 100 : 0,
+              stay: Object.keys(stay).length,
+              noteLines: noteLines,
+              remark: noteLines.join('\n'),
+              rank: 0,
+            };
+          }).sort(function (a, b) {
+            return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
+          });
+          rows.forEach(function (r, i) { r.rank = i + 1; });
+          return rows;
+        }
+
+        function namesWrap(ctx, names, maxW, maxLines, paidAll) {
+          var lines = [[]], curW = 0, truncated = false;
+          for (var i = 0; i < names.length; i++) {
+            var nm = names[i];
+            var prefix = lines[lines.length - 1].length ? '、' : '';
+            var fullW = ctx.measureText(prefix + nm).width;
+            if (curW + fullW > maxW && lines[lines.length - 1].length) {
+              if (lines.length >= maxLines) { truncated = true; break; }
+              lines.push([]);
+              curW = 0;
+              prefix = '';
+              fullW = ctx.measureText(nm).width;
+            }
+            lines[lines.length - 1].push({ t: prefix + nm, paid: !!paidAll[nm] });
+            curW += fullW;
+          }
+          if (truncated && lines.length) {
+            var last = lines[lines.length - 1];
+            last.push({ t: '…', paid: false });
+          }
+          return lines;
+        }
+
+        function drawRateCanvas(rows) {
+          var paidAll = {};
+          ((window.__qyPaidAll) || []).forEach(function (n) { paidAll[n] = 1; });
+          var COLS = [
+            { w: 92, key: 'teacher' },
+            { w: 56, key: 'total' },
+            { w: 238, key: 'list' },
+            { w: 56, key: 'wCount' },
+            { w: 238, key: 'wList' },
+            { w: 78, key: 'wRate' },
+            { w: 56, key: 'sCount' },
+            { w: 238, key: 'sList' },
+            { w: 78, key: 'sRate' },
+            { w: 76, key: 'stay' },
+            { w: 60, key: 'rank' },
+            { w: 150, key: 'remark' },
+          ];
+          var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
+          var titleH = 46, headH = 30;
+          var LIST_FONT = '9.5px "Microsoft YaHei", "PingFang SC", sans-serif';
+          var NOTE_FONT = '9.5px "Microsoft YaHei", "PingFang SC", sans-serif';
+
+          // 先量算行高
+          var probe = document.createElement('canvas').getContext('2d');
+          var layouts = rows.map(function (r) {
+            probe.font = LIST_FONT;
+            var l1 = namesWrap(probe, r.list, COLS[2].w - 12, 12, paidAll);
+            var l2 = namesWrap(probe, r.wList, COLS[4].w - 12, 12, paidAll);
+            var l3 = namesWrap(probe, r.sList, COLS[7].w - 12, 12, paidAll);
+            probe.font = NOTE_FONT;
+            var noteLines = [];
+            r.noteLines.forEach(function (line) {
+              var words = String(line).split('');
+              var cur = '';
+              for (var i = 0; i < words.length; i++) {
+                if (probe.measureText(cur + words[i]).width > COLS[11].w - 12 && cur) {
+                  noteLines.push(cur); cur = words[i];
+                } else { cur += words[i]; }
+              }
+              if (cur) noteLines.push(cur);
+            });
+            var lines = Math.max(l1.length, l2.length, l3.length, noteLines.length, 1);
+            return { l1: l1, l2: l2, l3: l3, notes: noteLines, h: Math.max(34, lines * 13 + 10) };
+          });
+
+          var H = titleH + headH * 2 + layouts.reduce(function (a, l) { return a + l.h; }, 0) + 4;
+          var dpr = 2;
+          var cv = document.createElement('canvas');
+          cv.width = W * dpr; cv.height = H * dpr;
+          var ctx = cv.getContext('2d');
+          ctx.scale(dpr, dpr);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+          ctx.textBaseline = 'middle';
+
+          var now = new Date();
+          function p2(n) { return n < 10 ? '0' + n : '' + n; }
+          var stampTxt = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()) +
+            ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes());
+          ctx.fillStyle = '#111827';
+          ctx.font = 'bold 18px "Microsoft YaHei", "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('双十二寒春续班率教师排名（截止时间：' + stampTxt + '）', W / 2, titleH / 2 + 6);
+
+          function box(x, y, w, h, fill) {
+            ctx.fillStyle = fill || '#ffffff';
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+          }
+          function centerText(x, y, w, h, text, opt) {
+            opt = opt || {};
+            ctx.fillStyle = opt.color || '#111827';
+            ctx.textAlign = 'center';
+            ctx.font = (opt.bold ? 'bold ' : '') + (opt.size || 12) + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
+            ctx.fillText(String(text), x + w / 2, y + h / 2);
+          }
+          function richLines(x, y, w, h, lines, font) {
+            ctx.font = font;
+            ctx.textAlign = 'left';
+            var lh = 13;
+            var startY = y + (h - (lines.length - 1) * lh) / 2;
+            lines.forEach(function (line, li) {
+              var cx = x + 6;
+              line.forEach(function (seg) {
+                ctx.fillStyle = seg.paid ? '#dc2626' : '#334155';
+                ctx.fillText(seg.t, cx, startY + li * lh);
+                cx += ctx.measureText(seg.t).width;
+              });
+            });
+          }
+
+          // 表头
+          var y0 = titleH;
+          var x = 0;
+          box(x, y0, COLS[0].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[0].w, headH * 2, '任课老师', { bold: true, size: 13 });
+          x += COLS[0].w;
+          box(x, y0, COLS[1].w + COLS[2].w, headH, '#f1f5f9'); centerText(x, y0, COLS[1].w + COLS[2].w, headH, '秋季学生', { bold: true, size: 13 });
+          box(x, y0 + headH, COLS[1].w, headH, '#f8fafc'); centerText(x, y0 + headH, COLS[1].w, headH, '学生人数', { bold: true, size: 12 });
+          box(x + COLS[1].w, y0 + headH, COLS[2].w, headH, '#f8fafc'); centerText(x + COLS[1].w, y0 + headH, COLS[2].w, headH, '学生名单', { bold: true, size: 12 });
+          x += COLS[1].w + COLS[2].w;
+          box(x, y0, COLS[3].w + COLS[4].w, headH, '#f1f5f9'); centerText(x, y0, COLS[3].w + COLS[4].w, headH, '寒假报名', { bold: true, size: 13 });
+          box(x, y0 + headH, COLS[3].w, headH, '#f8fafc'); centerText(x, y0 + headH, COLS[3].w, headH, '报名人数', { bold: true, size: 12 });
+          box(x + COLS[3].w, y0 + headH, COLS[4].w, headH, '#f8fafc'); centerText(x + COLS[3].w, y0 + headH, COLS[4].w, headH, '学生名单', { bold: true, size: 12 });
+          x += COLS[3].w + COLS[4].w;
+          box(x, y0, COLS[5].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[5].w, headH * 2, '寒假留生率', { bold: true, size: 12 });
+          x += COLS[5].w;
+          box(x, y0, COLS[6].w + COLS[7].w, headH, '#f1f5f9'); centerText(x, y0, COLS[6].w + COLS[7].w, headH, '春季报名', { bold: true, size: 13 });
+          box(x, y0 + headH, COLS[6].w, headH, '#f8fafc'); centerText(x, y0 + headH, COLS[6].w, headH, '报名人数', { bold: true, size: 12 });
+          box(x + COLS[6].w, y0 + headH, COLS[7].w, headH, '#f8fafc'); centerText(x + COLS[6].w, y0 + headH, COLS[7].w, headH, '学生名单', { bold: true, size: 12 });
+          x += COLS[6].w + COLS[7].w;
+          box(x, y0, COLS[8].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[8].w, headH * 2, '春季留生率', { bold: true, size: 12 });
+          x += COLS[8].w;
+          box(x, y0, COLS[9].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[9].w, headH * 2, '总留生人数', { bold: true, size: 12 });
+          x += COLS[9].w;
+          box(x, y0, COLS[10].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[10].w, headH * 2, '留生排名', { bold: true, size: 12 });
+          x += COLS[10].w;
+          box(x, y0, COLS[11].w, headH * 2, '#f1f5f9'); centerText(x, y0, COLS[11].w, headH * 2, '备注（未全额缴费情况）', { bold: true, size: 11 });
+
+          // 数据
+          var y = y0 + headH * 2;
+          rows.forEach(function (r, i) {
+            var L = layouts[i];
+            var h = L.h;
+            var cx = 0;
+            box(cx, y, COLS[0].w, h); centerText(cx, y, COLS[0].w, h, r.teacher, { bold: true, size: 12 }); cx += COLS[0].w;
+            box(cx, y, COLS[1].w, h); centerText(cx, y, COLS[1].w, h, r.total, { size: 12 }); cx += COLS[1].w;
+            box(cx, y, COLS[2].w, h); richLines(cx, y, COLS[2].w, h, L.l1, LIST_FONT); cx += COLS[2].w;
+            box(cx, y, COLS[3].w, h); centerText(cx, y, COLS[3].w, h, r.wCount, { size: 12 }); cx += COLS[3].w;
+            box(cx, y, COLS[4].w, h); richLines(cx, y, COLS[4].w, h, L.l2, LIST_FONT); cx += COLS[4].w;
+            box(cx, y, COLS[5].w, h); centerText(cx, y, COLS[5].w, h, r.wRate.toFixed(1) + '%', { size: 12 }); cx += COLS[5].w;
+            box(cx, y, COLS[6].w, h); centerText(cx, y, COLS[6].w, h, r.sCount, { size: 12 }); cx += COLS[6].w;
+            box(cx, y, COLS[7].w, h); richLines(cx, y, COLS[7].w, h, L.l3, LIST_FONT); cx += COLS[7].w;
+            box(cx, y, COLS[8].w, h); centerText(cx, y, COLS[8].w, h, r.sRate.toFixed(1) + '%', { size: 12 }); cx += COLS[8].w;
+            box(cx, y, COLS[9].w, h); centerText(cx, y, COLS[9].w, h, r.stay, { size: 12 }); cx += COLS[9].w;
+            box(cx, y, COLS[10].w, h); centerText(cx, y, COLS[10].w, h, r.rank, { size: 12 }); cx += COLS[10].w;
+            box(cx, y, COLS[11].w, h);
+            if (L.notes.length) {
+              ctx.font = NOTE_FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#334155';
+              var lh = 13, sy = y + (h - (L.notes.length - 1) * lh) / 2;
+              L.notes.forEach(function (t, li) { ctx.fillText(t, cx + 6, sy + li * lh); });
+            }
+            y += h;
+          });
+          return cv;
+        }
+
+        function buildRateXlsxV2(rows) {
+          var enc = new TextEncoder();
+          var paidAll = {};
+          ((window.__qyPaidAll) || []).forEach(function (n) { paidAll[n] = 1; });
+          var COLS = [
+            { w: 12 }, { w: 9 }, { w: 42 }, { w: 9 }, { w: 42 }, { w: 11 },
+            { w: 9 }, { w: 42 }, { w: 11 }, { w: 11 }, { w: 9 }, { w: 40 },
+          ];
+          var KEYS = 'ABCDEFGHIJKL';
+
+          function strCell(ref, text, st) {
+            return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is><t xml:space="preserve">' +
+              xmlEsc(text) + '</t></is></c>';
+          }
+          function numCell(ref, num, st) {
+            return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>';
+          }
+          function richCell(ref, parts, st) {
+            var runs = parts.map(function (p) {
+              return '<r><rPr><sz val="11"/><rFont val="微软雅黑"/>' +
+                (p.paid ? '<color rgb="FFFF0000"/>' : '') +
+                '</rPr><t xml:space="preserve">' + xmlEsc(p.t) + '</t></r>';
+            }).join('');
+            return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is>' + runs + '</is></c>';
+          }
+          function nameParts(names) {
+            var parts = [];
+            names.forEach(function (n, i) {
+              parts.push({ t: (i ? '、' : '') + n, paid: !!paidAll[n] });
+            });
+            return parts;
+          }
+          function estLines(names, width) {
+            var units = 0;
+            names.forEach(function (n, i) { units += String(n).length * 2 + (i ? 1 : 0); });
+            return Math.max(1, Math.ceil(units / width));
+          }
+          function estNoteLines(lines, width) {
+            var total = 0;
+            lines.forEach(function (l) {
+              total += Math.max(1, Math.ceil((String(l).length * 2) / width));
+            });
+            return Math.max(1, total);
+          }
+
+          var sheet = [];
+          sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+          sheet.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+          sheet.push('<dimension ref="A1:L' + (2 + rows.length) + '"/>');
+          sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+          sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
+          sheet.push('<cols>' + COLS.map(function (c, i) {
+            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.w + '" customWidth="1"/>';
+          }).join('') + '</cols>');
+          sheet.push('<sheetData>');
+          sheet.push('<row r="1" ht="28" customHeight="1">' +
+            strCell('A1', '任课老师', 1) + strCell('B1', '秋季学生', 1) + strCell('D1', '寒假报名', 1) +
+            strCell('F1', '寒假留生率', 1) + strCell('G1', '春季报名', 1) + strCell('I1', '春季留生率', 1) +
+            strCell('J1', '总留生人数', 1) + strCell('K1', '留生排名', 1) +
+            strCell('L1', '备注（未全额缴费情况）', 1) + '</row>');
+          sheet.push('<row r="2" ht="24" customHeight="1">' +
+            strCell('B2', '学生人数', 1) + strCell('C2', '学生名单', 1) +
+            strCell('D2', '报名人数', 1) + strCell('E2', '学生名单', 1) +
+            strCell('G2', '报名人数', 1) + strCell('H2', '学生名单', 1) + '</row>');
+
+          rows.forEach(function (r, i) {
+            var rn = i + 3;
+            var lines = Math.max(
+              estLines(r.list, COLS[2].w),
+              estLines(r.wList, COLS[4].w),
+              estLines(r.sList, COLS[7].w),
+              estNoteLines(r.noteLines, COLS[11].w),
+              1
+            );
+            var ht = Math.min(409, Math.max(34, lines * 14 + 6));
+            sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">' +
+              strCell('A' + rn, r.teacher, 0) +
+              numCell('B' + rn, r.total, 0) +
+              richCell('C' + rn, nameParts(r.list), 2) +
+              numCell('D' + rn, r.wCount, 0) +
+              strCell('E' + rn, r.wList.join('、'), 2) +
+              strCell('F' + rn, r.wRate.toFixed(1) + '%', 0) +
+              numCell('G' + rn, r.sCount, 0) +
+              strCell('H' + rn, r.sList.join('、'), 2) +
+              strCell('I' + rn, r.sRate.toFixed(1) + '%', 0) +
+              numCell('J' + rn, r.stay, 0) +
+              numCell('K' + rn, r.rank, 0) +
+              strCell('L' + rn, r.noteLines.join('\n'), 2) + '</row>');
+          });
+          sheet.push('</sheetData>');
+          sheet.push('<mergeCells count="9">' +
+            '<mergeCell ref="A1:A2"/><mergeCell ref="B1:C1"/><mergeCell ref="D1:E1"/><mergeCell ref="F1:F2"/>' +
+            '<mergeCell ref="G1:H1"/><mergeCell ref="I1:I2"/><mergeCell ref="J1:J2"/><mergeCell ref="K1:K2"/>' +
+            '<mergeCell ref="L1:L2"/></mergeCells>');
+          sheet.push('</worksheet>');
+
+          var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font>' +
+            '<font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
+            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+            '<borders count="1"><border/></borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+            '<cellXfs count="3">' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+            '<alignment horizontal="center" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
+            '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+            '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
+            '</cellXfs>' +
+            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+            '</styleSheet>';
+
+          var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="续班率排名" sheetId="1" r:id="rId1"/></sheets></workbook>';
+
+          var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+            '</Types>';
+
+          var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+            '</Relationships>';
+
+          var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+            '</Relationships>';
+
+          return makeZip([
+            { name: '[Content_Types].xml', data: enc.encode(ct) },
+            { name: '_rels/.rels', data: enc.encode(rels) },
+            { name: 'xl/workbook.xml', data: enc.encode(workbook) },
+            { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
+            { name: 'xl/styles.xml', data: enc.encode(styles) },
+            { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet.join('')) },
+          ]);
+        }
+
         function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
-              var rows = buildRenewalRate(d);
+              var rows = buildRateRows(d);
               window.__qyRenewalRate = rows;
+              window.__qyPaidAll = (d.pd || {}).paidNamesAll || [];
               if (!rows.length) return alert('暂无可统计的教师数据');
               if (mode === 'download') {
-                var xlsx = buildRateXlsx(rows);
+                var xlsx = buildRateXlsxV2(rows);
                 var ax = document.createElement('a');
                 ax.href = URL.createObjectURL(xlsx);
                 ax.download = '续班率教师排名_' + stamp() + '.xlsx';
@@ -1490,7 +1877,7 @@
                 }, 1500);
                 return;
               }
-              var cv = drawRenewalCanvas(rows);
+              var cv = drawRateCanvas(rows);
               function saveImage(blob) {
                 var a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
