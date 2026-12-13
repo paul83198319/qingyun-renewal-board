@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BRZG8Lb_.js?v=202612131537"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131537">
+    <script type="module" crossorigin src="./assets/index-Cc0TZmnR.js?v=202612131628"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131628">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -775,10 +775,16 @@
             // 统一口径：优先用 React 计算出的科目级续报名单（window.__qyTeacherRenewal）
             var REN = window.__qyTeacherRenewal || null;
             var renPaid = null, renTotal = null;
+            // 排名表隐去的老师不计入合计
+            var HIDDEN_T = {
+              '李利特密': 1, '孙楠': 1, '黄雄彪': 1, '孙明': 1,
+              '黄芳愉': 1, '陈嘉辉': 1, '梁雨婷': 1, '李培': 1
+            };
             if (REN) {
               if (isTotal) {
                 var seenAll = {};
                 Object.keys(REN).forEach(function (k) {
+                  if (HIDDEN_T[k]) return;
                   (REN[k].paid || []).forEach(function (n) { seenAll[n] = 1; });
                 });
                 renPaid = Object.keys(seenAll).length;
@@ -794,11 +800,81 @@
               : teacherData.map[name];
             if (d && renPaid !== null) d = { paid: renPaid, credits: d.credits, total: d.total };
             else if (!d && renPaid !== null) d = { paid: renPaid, credits: 0, total: 0 };
+            // 合计行：已缴费 = 可见老师的（寒假∪春季）名单并集去重；REN 未就绪时稍后重试
+            if (isTotal) {
+              var REN2 = window.__qyTeacherRenewal;
+              if (!REN2) {
+                if (!window.__qyTotalRetry) {
+                  window.__qyTotalRetry = 1;
+                  window.setTimeout(function () { decorateTeacherTable(); }, 800);
+                }
+              } else {
+                var seenP2 = {};
+                Object.keys(REN2).forEach(function (k) {
+                  if (HIDDEN_T[k]) return;
+                  (REN2[k].paid || []).forEach(function (n) { seenP2[n] = 1; });
+                });
+                var pN2 = Object.keys(seenP2).length;
+                if (d) d = { paid: pN2, credits: d.credits, total: d.total };
+              }
+            }
+            // 合计行：应续报 / 已购票也按「可见老师名下的学员去重」重算，避免与人次相加混用
+            if (isTotal && teacherData.stu) {
+              var seenExp = {}, seenBuy = {};
+              var totalRows = (function () {
+                var out = [];
+                Array.prototype.forEach.call(tb.querySelectorAll('tbody tr'), function (r) {
+                  var nm = r.querySelector('td span.font-semibold');
+                  var txt = nm ? (nm.textContent || '').trim() : (r.cells && r.cells[0] ? (r.cells[0].textContent || '').trim() : '');
+                  if (txt && txt.indexOf('合计') < 0) out.push(txt);
+                });
+                return out;
+              })();
+              totalRows.forEach(function (nm) {
+                if (!nm) return;
+                var rec = teacherData.stu[nm];
+                if (!rec) return;
+                var pairs = rec.pairs || [], visible = false;
+                for (var pi = 0; pi < pairs.length; pi++) {
+                  if (!HIDDEN_T[pairs[pi].teacher]) { visible = true; break; }
+                }
+                if (!visible) return;
+                seenExp[nm] = 1;
+                if (rec.bought) seenBuy[nm] = 1;
+              });
+              var expN = Object.keys(seenExp).length, buyN = Object.keys(seenBuy).length;
+              if (expN > 0) {
+                if (d) { d = { paid: d.paid, credits: d.credits, total: expN }; }
+                else { d = { paid: 0, credits: 0, total: expN }; }
+                // 已购票单元格（第 2 列）同步写入去重后的值
+                var buyCell = tds[2];
+                var buyBtn = buyCell ? buyCell.querySelector('button') : null;
+                if (buyBtn && (buyBtn.textContent || '').trim() !== String(buyN)) {
+                  buyBtn.textContent = String(buyN);
+                }
+              }
+            }
+
             if (!d) return;
             if (isTotal) {
               var wantName = '合计（缴费按学员去重）';
               var c0 = tds[0];
               if ((c0.textContent || '').trim() !== wantName) c0.textContent = wantName;
+              // 合计行的「已缴费 / 留生率」由 React 用同一份 model 计算，此处只补科次小字，
+              // 避免出现「已缴费取 A 口径、留生率取 B 分母」的不一致。
+              var cellT = tds[4];
+              var textT = '（' + d.credits + '）';
+              var oldT = cellT.querySelector('.qy-credits');
+              if (oldT) {
+                if (oldT.textContent !== textT) oldT.textContent = textT;
+              } else {
+                var tipT = document.createElement('span');
+                tipT.className = 'qy-credits';
+                tipT.textContent = textT;
+                tipT.title = '已续报科次 ' + d.credits;
+                cellT.appendChild(tipT);
+              }
+              return;
             }
             var cell = tds[4];
             // 已缴费人数：按报单「报名科目」口径覆盖 React 的值
@@ -1325,34 +1401,37 @@
           return Object.keys(out);
         }
 
-        // 解析备注里的「科目 × 学期」，如「秋季数学6次课，寒假英语10次课」
-        // 返回 { 数: ['秋'], 英: ['寒'] }
-        function qyRemarkSubjectTerms(remark) {
-          var res = {};
-          var txt = String(remark || '');
-          var seq = [];
-          // 「寒春」「春秋」等连写视为两个学期
-          var TERM_UNIT = '(寒春|春秋|秋寒|寒|春|秋)';
-          var re1 = new RegExp(TERM_UNIT + '(?:季|假)?\\s*([语数英物化]{1,8})', 'g'), m;
-          while ((m = re1.exec(txt)) !== null) seq.push({ pos: m.index, term: m[1], subj: m[2] });
-          var re2 = new RegExp('([语数英物化]{1,8})[^，。；;：\\s\\r\\n]{0,4}?' + TERM_UNIT + '(?:季|假)?', 'g');
-          while ((m = re2.exec(txt)) !== null) seq.push({ pos: m.index, term: m[2], subj: m[1] });
-          seq.sort(function (a, b) { return a.pos - b.pos; });
-          function splitTerms(t) {
-            var out = [];
-            if (t.indexOf('寒') >= 0) out.push('寒');
-            if (t.indexOf('春') >= 0) out.push('春');
-            if (t.indexOf('秋') >= 0) out.push('秋');
-            return out;
-          }
-          seq.forEach(function (it) {
-            qySubjectKeys(it.subj).forEach(function (k) {
-              res[k] = res[k] || [];
-              splitTerms(it.term).forEach(function (tm) {
-                if (res[k].indexOf(tm) < 0) res[k].push(tm);
-              });
+        // 解析备注里的「科目 × 学期」（支持语序 A/B 与全称简写混写）
+        var QY_TERM_ONE = '(?:寒春|春秋|秋寒|寒|春|秋)(?:季|假)?';
+        var QY_TERM_RUN = '(?:' + QY_TERM_ONE + '(?:[\\s、和与及]{0,2}' + QY_TERM_ONE + ')*)';
+        var QY_SUBJ_RUN = '[语数英物化学文和与及、]{1,12}';
+        function qyAllTerms(run) {
+          var t = String(run || ''), out = [];
+          if (t.indexOf('寒') >= 0) out.push('寒');
+          if (t.indexOf('春') >= 0) out.push('春');
+          if (t.indexOf('秋') >= 0) out.push('秋');
+          return out;
+        }
+        function qyMergeGroup(terms, subs, res) {
+          subs.forEach(function (k) {
+            res[k] = res[k] || [];
+            terms.forEach(function (tm) {
+              if (res[k].indexOf(tm) < 0) res[k].push(tm);
             });
           });
+        }
+        function qyRemarkSubjectTerms(remark) {
+          var txt = String(remark || ''), res = {}, m;
+          // A：学期段 + 科目串
+          var reA = new RegExp(QY_TERM_RUN + '[\\s、和与及]{0,2}(' + QY_SUBJ_RUN + ')', 'g');
+          while ((m = reA.exec(txt)) !== null) {
+            qyMergeGroup(qyAllTerms(m[0].slice(0, m[0].length - m[1].length)), qySubjectKeys(m[1]), res);
+          }
+          // B：科目串 + 少量修饰 + 学期段
+          var reB = new RegExp('(' + QY_SUBJ_RUN + ')[^，。；;：\\s\\r\\n]{0,6}?(' + QY_TERM_RUN + ')', 'g');
+          while ((m = reB.exec(txt)) !== null) {
+            qyMergeGroup(qyAllTerms(m[2]), qySubjectKeys(m[1]), res);
+          }
           return res;
         }
 
@@ -1384,6 +1463,7 @@
           var paidAll = {};
           ((d.pd || {}).paidNamesAll || []).forEach(function (n) { paidAll[String(n).trim()] = 1; });
           var noteMap = (d.pd || {}).notesByStudent || {};
+          var OV = (d.pd || {}).subjectTermOverride || {};
           var tSubj = qyTeacherSubjects(students);
 
           var tStudents = {};
@@ -1397,7 +1477,13 @@
           });
 
           // 每张报单 → {科目: [学期]}
+          var STU_TERMS = (d.pd || {}).studentSubjectTerms || {};
           function termOf(o) {
+            // 优先用后端 Python 预计算结果（权威口径，避免前端解析差异）
+            var pre = STU_TERMS[String(o.name || '').trim()];
+            if (pre && Object.keys(pre).length) return pre;
+            var ov = OV[String(o.name || '').trim()];
+            if (ov && Object.keys(ov).length) return ov;
             var bySubj = qyRemarkSubjectTerms(o.remark || '');
             if (!Object.keys(bySubj).length) {
               var subs = qySubjectKeys(o.subjectText);
