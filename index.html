@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612131037"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131037">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612131041"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131041">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1150,139 +1150,6 @@
           return rows;
         }
 
-        function drawRenewalCanvas(rows) {
-          var COLS = [
-            { w: 92, key: 'teacher' },
-            { w: 66, key: 'total' },
-            { w: 232, key: 'list' },
-            { w: 66, key: 'wCount' },
-            { w: 232, key: 'wList' },
-            { w: 78, key: 'wRate' },
-            { w: 66, key: 'sCount' },
-            { w: 232, key: 'sList' },
-            { w: 78, key: 'sRate' },
-            { w: 60, key: 'rank' },
-            { w: 112, key: 'remark' },
-          ];
-          var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
-          var titleH = 46, headH = 30, bodyH = 46;
-          var H = titleH + headH * 2 + bodyH * rows.length + 6;
-          var dpr = 2;
-          var cv = document.createElement('canvas');
-          cv.width = W * dpr;
-          cv.height = H * dpr;
-          var ctx = cv.getContext('2d');
-          ctx.scale(dpr, dpr);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, W, H);
-          ctx.textBaseline = 'middle';
-
-          // 标题
-          var now = new Date();
-          function p2(n) { return n < 10 ? '0' + n : '' + n; }
-          var stamp = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()) +
-            ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes());
-          ctx.fillStyle = '#111827';
-          ctx.font = 'bold 18px "Microsoft YaHei", "PingFang SC", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('双十二寒春续班率教师排名（截止时间：' + stamp + '）', W / 2, titleH / 2 + 6);
-
-          // 单元格绘制工具
-          function cell(x, y, w, h, text, opt) {
-            opt = opt || {};
-            ctx.fillStyle = opt.fill || '#ffffff';
-            ctx.fillRect(x, y, w, h);
-            ctx.strokeStyle = '#334155';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-            ctx.fillStyle = opt.color || '#111827';
-            ctx.textAlign = opt.align || 'center';
-            ctx.font = (opt.bold ? 'bold ' : '') + (opt.size || 12) + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
-            var lines = wrapLines(ctx, text, w - 10, opt.maxLines || 1);
-            var lh = (opt.size || 12) + 3;
-            var startY = y + h / 2 - ((lines.length - 1) * lh) / 2;
-            for (var i = 0; i < lines.length; i++) {
-              var tx = opt.align === 'left' ? x + 6 : x + w / 2;
-              ctx.fillText(lines[i], tx, startY + i * lh);
-            }
-          }
-          function wrapLines(ctx2, text, maxW, maxLines) {
-            text = String(text == null ? '' : text);
-            if (!text) return [''];
-            var out = [], cur = '';
-            for (var i = 0; i < text.length; i++) {
-              var ch = text[i];
-              if (ctx2.measureText(cur + ch).width > maxW && cur) {
-                out.push(cur);
-                cur = ch;
-                if (out.length >= maxLines) break;
-              } else {
-                cur += ch;
-              }
-            }
-            if (out.length < maxLines && cur) out.push(cur);
-            if (out.length === maxLines) {
-              var full = text;
-              var shown = out.join('');
-              if (shown.length < full.length) {
-                var last = out[out.length - 1];
-                while (last.length && ctx2.measureText(last + '…').width > maxW) last = last.slice(0, -1);
-                out[out.length - 1] = last + '…';
-              }
-            }
-            return out.slice(0, maxLines);
-          }
-
-          // 表头（合并单元格）
-          var x0 = 0, y0 = titleH;
-          var w0 = COLS[0].w;
-          cell(x0, y0, w0, headH * 2, '任课老师', { bold: true, size: 13, fill: '#f1f5f9' });
-          var x1 = x0 + COLS[0].w;
-          cell(x1, y0, COLS[1].w + COLS[2].w, headH, '秋季学生', { bold: true, size: 13, fill: '#f1f5f9' });
-          cell(x1, y0 + headH, COLS[1].w, headH, '学生人数', { bold: true, size: 12, fill: '#f8fafc' });
-          cell(x1 + COLS[1].w, y0 + headH, COLS[2].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
-          var x3 = x1 + COLS[1].w + COLS[2].w;
-          cell(x3, y0, COLS[3].w + COLS[4].w, headH, '寒假报名', { bold: true, size: 13, fill: '#f1f5f9' });
-          cell(x3, y0 + headH, COLS[3].w, headH, '报名人数', { bold: true, size: 12, fill: '#f8fafc' });
-          cell(x3 + COLS[3].w, y0 + headH, COLS[4].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
-          var x5 = x3 + COLS[3].w + COLS[4].w;
-          cell(x5, y0, COLS[5].w, headH * 2, '寒假留生率', { bold: true, size: 12, fill: '#f1f5f9' });
-          var x6 = x5 + COLS[5].w;
-          cell(x6, y0, COLS[6].w + COLS[7].w, headH, '春季报名', { bold: true, size: 13, fill: '#f1f5f9' });
-          cell(x6, y0 + headH, COLS[6].w, headH, '报名人数', { bold: true, size: 12, fill: '#f8fafc' });
-          cell(x6 + COLS[6].w, y0 + headH, COLS[7].w, headH, '学生名单', { bold: true, size: 12, fill: '#f8fafc' });
-          var x8 = x6 + COLS[6].w + COLS[7].w;
-          cell(x8, y0, COLS[8].w, headH * 2, '春季留生率', { bold: true, size: 12, fill: '#f1f5f9' });
-          var x9 = x8 + COLS[8].w;
-          cell(x9, y0, COLS[9].w, headH * 2, '留生排名', { bold: true, size: 12, fill: '#f1f5f9' });
-          var x10 = x9 + COLS[9].w;
-          cell(x10, y0, COLS[10].w, headH * 2, '备注（未全额缴费情况）', { bold: true, size: 11, fill: '#f1f5f9', maxLines: 2 });
-
-          // 数据行
-          rows.forEach(function (r, i) {
-            var y = y0 + headH * 2 + i * bodyH;
-            var x = 0;
-            var cells = [
-              [r.teacher, { bold: true, size: 12 }],
-              [r.total, {}],
-              [r.list.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
-              [r.wCount, {}],
-              [r.wList.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
-              [r.wRate.toFixed(1) + '%', {}],
-              [r.sCount, {}],
-              [r.sList.join('、'), { align: 'left', size: 9.5, maxLines: 3, color: '#334155' }],
-              [r.sRate.toFixed(1) + '%', {}],
-              [r.rank, {}],
-              [r.remark, { align: 'left', size: 10, maxLines: 3 }],
-            ];
-            cells.forEach(function (pair, ci) {
-              cell(x, y, COLS[ci].w, bodyH, pair[0], pair[1]);
-              x += COLS[ci].w;
-            });
-          });
-          return cv;
-        }
-
         // ==== 极简 XLSX 生成（无外部依赖，ZIP store + OOXML）====
         function crc32(u8) {
           if (!crc32.table) {
@@ -1347,106 +1214,6 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
         }
 
-        function buildRateXlsx(rows) {
-          var enc = new TextEncoder();
-          var COLS = 'ABCDEFGHIJK';
-          function strCell(ref, text, st) {
-            return '<c r="' + ref + '" t="inlineStr"' + (st ? ' s="' + st + '"' : '') +
-              '><is><t xml:space="preserve">' + xmlEsc(text) + '</t></is></c>';
-          }
-          function numCell(ref, num, st) {
-            return '<c r="' + ref + '"' + (st ? ' s="' + st + '"' : '') + '><v>' + num + '</v></c>';
-          }
-          var sheet = [];
-          sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-          sheet.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
-          sheet.push('<dimension ref="A1:K' + (2 + rows.length) + '"/>');
-          sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
-          sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
-          var widths = [12, 10, 42, 10, 42, 12, 10, 42, 12, 10, 24];
-          sheet.push('<cols>' + widths.map(function (w, i) {
-            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
-          }).join('') + '</cols>');
-          sheet.push('<sheetData>');
-          // 表头第 1 行（合并）
-          sheet.push('<row r="1" ht="26" customHeight="1">' +
-            strCell('A1', '任课老师', 1) + strCell('B1', '秋季学生', 1) + strCell('D1', '寒假报名', 1) +
-            strCell('F1', '寒假留生率', 1) + strCell('G1', '春季报名', 1) + strCell('I1', '春季留生率', 1) +
-            strCell('J1', '留生排名', 1) + strCell('K1', '备注（未全额缴费情况）', 1) + '</row>');
-          // 表头第 2 行
-          sheet.push('<row r="2" ht="22" customHeight="1">' +
-            strCell('B2', '学生人数', 1) + strCell('C2', '学生名单', 1) +
-            strCell('D2', '报名人数', 1) + strCell('E2', '学生名单', 1) +
-            strCell('G2', '报名人数', 1) + strCell('H2', '学生名单', 1) + '</row>');
-          rows.forEach(function (r, i) {
-            var rn = i + 3;
-            sheet.push('<row r="' + rn + '" ht="30" customHeight="1">' +
-              strCell('A' + rn, r.teacher, 0) +
-              numCell('B' + rn, r.total) +
-              strCell('C' + rn, r.list.join('、'), 2) +
-              numCell('D' + rn, r.wCount) +
-              strCell('E' + rn, r.wList.join('、'), 2) +
-              strCell('F' + rn, r.wRate.toFixed(1) + '%', 0) +
-              numCell('G' + rn, r.sCount) +
-              strCell('H' + rn, r.sList.join('、'), 2) +
-              strCell('I' + rn, r.sRate.toFixed(1) + '%', 0) +
-              numCell('J' + rn, r.rank) +
-              strCell('K' + rn, r.remark, 2) + '</row>');
-          });
-          sheet.push('</sheetData>');
-          sheet.push('<mergeCells count="8"><mergeCell ref="A1:A2"/><mergeCell ref="B1:C1"/><mergeCell ref="D1:E1"/>' +
-            '<mergeCell ref="F1:F2"/><mergeCell ref="G1:H1"/><mergeCell ref="I1:I2"/><mergeCell ref="J1:J2"/><mergeCell ref="K1:K2"/></mergeCells>');
-          sheet.push('</worksheet>');
-
-          var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-            '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font><font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
-            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
-            '<borders count="1"><border/></borders>' +
-            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-            '<cellXfs count="3">' +
-            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
-            '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
-            '</cellXfs>' +
-            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
-            '</styleSheet>';
-
-          var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
-            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-            '<sheets><sheet name="续班率排名" sheetId="1" r:id="rId1"/></sheets></workbook>';
-
-          var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-            '<Default Extension="xml" ContentType="application/xml"/>' +
-            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-            '</Types>';
-
-          var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
-            '</Relationships>';
-
-          var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
-            '</Relationships>';
-
-          return makeZip([
-            { name: '[Content_Types].xml', data: enc.encode(ct) },
-            { name: '_rels/.rels', data: enc.encode(rels) },
-            { name: 'xl/workbook.xml', data: enc.encode(workbook) },
-            { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
-            { name: 'xl/styles.xml', data: enc.encode(styles) },
-            { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet.join('')) },
-          ]);
-        }
-
         function showToast(msg, ms) {
           var t = document.getElementById('qy-toast');
           if (!t) {
@@ -1472,22 +1239,21 @@
         }
 
         // ==== 续报率表：统一数据模型（Excel 与图片共用）====
+        // ==== 续报率表：统一数据模型（Excel 与图片共用，13 列）====
         function buildRateRows(d) {
           var students = ((d.st || {}).rows) || [];
           var orders = ((d.pd || {}).qualifiedOrders) || [];
           var paidAll = {};
-          ((d.pd || {}).paidNamesAll || []).forEach(function (n) {
-            paidAll[String(n).trim()] = 1;
-          });
+          ((d.pd || {}).paidNamesAll || []).forEach(function (n) { paidAll[String(n).trim()] = 1; });
           var noteMap = (d.pd || {}).notesByStudent || {};
           function splitT(v) {
             return String(v || '').split(/[、，,／\/;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
           }
           var tStudents = {};
-          students.forEach(function (s) {
-            var name = String(s['学生姓名'] || '').trim();
+          students.forEach(function (st) {
+            var name = String(st['学生姓名'] || '').trim();
             if (!name) return;
-            splitT(s['任课老师']).forEach(function (t) {
+            splitT(st['任课老师']).forEach(function (t) {
               if (!tStudents[t]) tStudents[t] = [];
               if (tStudents[t].indexOf(name) < 0) tStudents[t].push(name);
             });
@@ -1508,15 +1274,16 @@
           var rows = Object.keys(tStudents).map(function (t) {
             var list = tStudents[t], total = list.length;
             var wl = tWinter[t] || [], sl = tSpring[t] || [];
-            var stay = {};
-            wl.forEach(function (n) { stay[n] = 1; });
-            sl.forEach(function (n) { stay[n] = 1; });
+            var stayMap = {};
+            wl.forEach(function (n) { stayMap[n] = 1; });
+            sl.forEach(function (n) { stayMap[n] = 1; });
+            var stay = Object.keys(stayMap).length;
             var noteLines = [];
             list.forEach(function (n) {
               var ns = noteMap[n];
               if (ns && ns.length) {
                 var uniq = [];
-                ns.forEach(function (s) { if (uniq.indexOf(s) < 0) uniq.push(s); });
+                ns.forEach(function (x) { if (uniq.indexOf(x) < 0) uniq.push(x); });
                 noteLines.push(n + '：' + uniq.join('；'));
               }
             });
@@ -1526,13 +1293,14 @@
               sCount: sl.length, sList: sl,
               wRate: total ? (wl.length / total) * 100 : 0,
               sRate: total ? (sl.length / total) * 100 : 0,
-              stay: Object.keys(stay).length,
+              stay: stay,
+              stayRate: total ? (stay / total) * 100 : 0,
               noteLines: noteLines,
               remark: noteLines.join('\n'),
               rank: 0,
             };
           }).sort(function (a, b) {
-            return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
+            return b.stayRate - a.stayRate || b.sRate - a.sRate || b.total - a.total;
           });
           rows.forEach(function (r, i) { r.rank = i + 1; });
           return rows;
@@ -1554,10 +1322,7 @@
             lines[lines.length - 1].push({ t: prefix + nm, paid: !!paidAll[nm] });
             curW += fullW;
           }
-          if (truncated && lines.length) {
-            var last = lines[lines.length - 1];
-            last.push({ t: '…', paid: false });
-          }
+          if (truncated && lines.length) lines[lines.length - 1].push({ t: '…', paid: false });
           return lines;
         }
 
@@ -1565,25 +1330,14 @@
           var paidAll = {};
           ((window.__qyPaidAll) || []).forEach(function (n) { paidAll[n] = 1; });
           var COLS = [
-            { w: 92, key: 'teacher' },
-            { w: 56, key: 'total' },
-            { w: 238, key: 'list' },
-            { w: 56, key: 'wCount' },
-            { w: 238, key: 'wList' },
-            { w: 78, key: 'wRate' },
-            { w: 56, key: 'sCount' },
-            { w: 238, key: 'sList' },
-            { w: 78, key: 'sRate' },
-            { w: 76, key: 'stay' },
-            { w: 60, key: 'rank' },
-            { w: 150, key: 'remark' },
+            { w: 92 }, { w: 56 }, { w: 230 }, { w: 56 }, { w: 230 }, { w: 74 },
+            { w: 56 }, { w: 230 }, { w: 74 }, { w: 74 }, { w: 74 }, { w: 60 }, { w: 148 },
           ];
           var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
           var titleH = 46, headH = 30;
           var LIST_FONT = '9.5px "Microsoft YaHei", "PingFang SC", sans-serif';
           var NOTE_FONT = '9.5px "Microsoft YaHei", "PingFang SC", sans-serif';
 
-          // 先量算行高
           var probe = document.createElement('canvas').getContext('2d');
           var layouts = rows.map(function (r) {
             probe.font = LIST_FONT;
@@ -1593,12 +1347,10 @@
             probe.font = NOTE_FONT;
             var noteLines = [];
             r.noteLines.forEach(function (line) {
-              var words = String(line).split('');
-              var cur = '';
-              for (var i = 0; i < words.length; i++) {
-                if (probe.measureText(cur + words[i]).width > COLS[11].w - 12 && cur) {
-                  noteLines.push(cur); cur = words[i];
-                } else { cur += words[i]; }
+              var cur = '', chars = String(line).split('');
+              for (var i = 0; i < chars.length; i++) {
+                if (probe.measureText(cur + chars[i]).width > COLS[12].w - 12 && cur) { noteLines.push(cur); cur = chars[i]; }
+                else cur += chars[i];
               }
               if (cur) noteLines.push(cur);
             });
@@ -1639,10 +1391,8 @@
             ctx.fillText(String(text), x + w / 2, y + h / 2);
           }
           function richLines(x, y, w, h, lines, font) {
-            ctx.font = font;
-            ctx.textAlign = 'left';
-            var lh = 13;
-            var startY = y + (h - (lines.length - 1) * lh) / 2;
+            ctx.font = font; ctx.textAlign = 'left';
+            var lh = 13, startY = y + (h - (lines.length - 1) * lh) / 2;
             lines.forEach(function (line, li) {
               var cx = x + 6;
               line.forEach(function (seg) {
@@ -1653,7 +1403,7 @@
             });
           }
 
-          // 表头（参照参考图：秋季学生跨 人数+名单；寒假/春季报名各跨 人数+名单+留生率）
+          // 表头
           var y0 = titleH;
           function hcell(c0, c1, y, hh, text, opt) {
             opt = opt || {};
@@ -1678,32 +1428,33 @@
           hcell(7, 7, y0 + headH, headH, '学生名单', { size: 11, fill: SUB });
           hcell(8, 8, y0 + headH, headH, '春季留生率', { size: 10.5, fill: SUB });
           hcell(9, 9, y0, headH * 2, '总留生人数', { size: 11 });
-          hcell(10, 10, y0, headH * 2, '留生排名', { size: 11 });
-          hcell(11, 11, y0, headH * 2, '备注（未全额缴费情况）', { size: 10.5 });
+          hcell(10, 10, y0, headH * 2, '总留生率', { size: 11 });
+          hcell(11, 11, y0, headH * 2, '留生排名', { size: 11 });
+          hcell(12, 12, y0, headH * 2, '备注（未全额缴费情况）', { size: 10.5 });
 
           // 数据
           var y = y0 + headH * 2;
           rows.forEach(function (r, i) {
-            var L = layouts[i];
-            var h = L.h;
-            var cx = 0;
-            box(cx, y, COLS[0].w, h); centerText(cx, y, COLS[0].w, h, r.teacher, { bold: true, size: 12 }); cx += COLS[0].w;
-            box(cx, y, COLS[1].w, h); centerText(cx, y, COLS[1].w, h, r.total, { size: 12 }); cx += COLS[1].w;
-            box(cx, y, COLS[2].w, h); richLines(cx, y, COLS[2].w, h, L.l1, LIST_FONT); cx += COLS[2].w;
-            box(cx, y, COLS[3].w, h); centerText(cx, y, COLS[3].w, h, r.wCount, { size: 12 }); cx += COLS[3].w;
-            box(cx, y, COLS[4].w, h); richLines(cx, y, COLS[4].w, h, L.l2, LIST_FONT); cx += COLS[4].w;
-            box(cx, y, COLS[5].w, h); centerText(cx, y, COLS[5].w, h, r.wRate.toFixed(1) + '%', { size: 12 }); cx += COLS[5].w;
-            box(cx, y, COLS[6].w, h); centerText(cx, y, COLS[6].w, h, r.sCount, { size: 12 }); cx += COLS[6].w;
-            box(cx, y, COLS[7].w, h); richLines(cx, y, COLS[7].w, h, L.l3, LIST_FONT); cx += COLS[7].w;
-            box(cx, y, COLS[8].w, h); centerText(cx, y, COLS[8].w, h, r.sRate.toFixed(1) + '%', { size: 12 }); cx += COLS[8].w;
-            box(cx, y, COLS[9].w, h); centerText(cx, y, COLS[9].w, h, r.stay, { size: 12 }); cx += COLS[9].w;
-            box(cx, y, COLS[10].w, h); centerText(cx, y, COLS[10].w, h, r.rank, { size: 12 }); cx += COLS[10].w;
-            box(cx, y, COLS[11].w, h);
-            if (L.notes.length) {
+            var L = layouts[i], h = L.h, cx = 0;
+            function put(w, draw) { box(cx, y, w, h); draw(cx, y, w, h); cx += w; }
+            put(COLS[0].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.teacher, { bold: true, size: 12 }); });
+            put(COLS[1].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.total, { size: 12 }); });
+            put(COLS[2].w, function (x, yy, w, hh) { richLines(x, yy, w, hh, L.l1, LIST_FONT); });
+            put(COLS[3].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.wCount, { size: 12 }); });
+            put(COLS[4].w, function (x, yy, w, hh) { richLines(x, yy, w, hh, L.l2, LIST_FONT); });
+            put(COLS[5].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.wRate.toFixed(1) + '%', { size: 11 }); });
+            put(COLS[6].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.sCount, { size: 12 }); });
+            put(COLS[7].w, function (x, yy, w, hh) { richLines(x, yy, w, hh, L.l3, LIST_FONT); });
+            put(COLS[8].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.sRate.toFixed(1) + '%', { size: 11 }); });
+            put(COLS[9].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.stay, { size: 12 }); });
+            put(COLS[10].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.stayRate.toFixed(1) + '%', { size: 11 }); });
+            put(COLS[11].w, function (x, yy, w, hh) { centerText(x, yy, w, hh, r.rank, { size: 12 }); });
+            put(COLS[12].w, function (x, yy, w, hh) {
+              if (!L.notes.length) return;
               ctx.font = NOTE_FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#334155';
-              var lh = 13, sy = y + (h - (L.notes.length - 1) * lh) / 2;
-              L.notes.forEach(function (t, li) { ctx.fillText(t, cx + 6, sy + li * lh); });
-            }
+              var lh = 13, sy = yy + (hh - (L.notes.length - 1) * lh) / 2;
+              L.notes.forEach(function (t, li) { ctx.fillText(t, x + 6, sy + li * lh); });
+            });
             y += h;
           });
           return cv;
@@ -1713,11 +1464,10 @@
           var enc = new TextEncoder();
           var paidAll = {};
           ((window.__qyPaidAll) || []).forEach(function (n) { paidAll[n] = 1; });
-          var WIDTHS = [12, 9, 42, 9, 42, 11, 9, 42, 11, 11, 9, 40];
-          var KEYS = 'ABCDEFGHIJKL';
-          var LEFT_COLS = { 2: 1, 4: 1, 7: 1, 11: 1 };
+          var WIDTHS = [12, 9, 42, 9, 42, 11, 9, 42, 11, 11, 11, 9, 40];
+          var KEYS = 'ABCDEFGHIJKLM';
+          var LEFT_COLS = { 2: 1, 4: 1, 7: 1, 12: 1 };
 
-          // ---------- 边框 ----------
           var borderXml = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
           var borderCache = { '||||': 0 };
           function edge(tag, style) {
@@ -1732,8 +1482,6 @@
             borderCache[key] = borderXml.length - 1;
             return borderCache[key];
           }
-
-          // ---------- 单元格格式 ----------
           var xfXml = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
             '<alignment horizontal="center" vertical="center"/></xf>'];
           var xfCache = { '0|0|center': 0 };
@@ -1749,27 +1497,20 @@
             return xfCache[key];
           }
 
-          function esc(v) { return xmlEsc(v); }
           function cellStr(ref, text, st) {
-            if (text === '' || text === null || text === undefined) {
-              return '<c r="' + ref + '" s="' + st + '"/>';
-            }
+            if (text === '' || text === null || text === undefined) return '<c r="' + ref + '" s="' + st + '"/>';
             return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is><t xml:space="preserve">' +
-              esc(text) + '</t></is></c>';
+              xmlEsc(text) + '</t></is></c>';
           }
-          function cellNum(ref, num, st) {
-            return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>';
-          }
+          function cellNum(ref, num, st) { return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>'; }
           function cellRich(ref, names, st) {
             var runs = names.map(function (n, i) {
-              var t = (i ? '、' : '') + n;
               return '<r><rPr><sz val="11"/><rFont val="微软雅黑"/>' +
                 (paidAll[n] ? '<color rgb="FFFF0000"/>' : '') +
-                '</rPr><t xml:space="preserve">' + esc(t) + '</t></r>';
+                '</rPr><t xml:space="preserve">' + xmlEsc((i ? '、' : '') + n) + '</t></r>';
             }).join('');
             return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is>' + runs + '</is></c>';
           }
-
           function estLines(names, width) {
             var units = 0;
             names.forEach(function (n, i) { units += String(n).length * 2 + (i ? 1 : 0); });
@@ -1781,40 +1522,27 @@
             return Math.max(1, total);
           }
 
-          // ---------- 表头（含合并区逐格描边）----------
-          // merge: A1:A2  B1:C1  D1:E1  F1:F2  G1:H1  I1:I2  J1:J2  K1:K2  L1:L2
           var HEAD_ROWS = [
-            ['任课老师', '秋季学生', '', '寒假报名', '', '', '春季报名', '', '', '总留生人数', '留生排名', '备注（未全额缴费情况）'],
-            ['', '学生人数', '学生名单', '报名人数', '学生名单', '寒假留生率', '报名人数', '学生名单', '春季留生率', '', '', ''],
+            ['任课老师', '秋季学生', '', '寒假报名', '', '', '春季报名', '', '', '总留生人数', '总留生率', '留生排名', '备注（未全额缴费情况）'],
+            ['', '学生人数', '学生名单', '报名人数', '学生名单', '寒假留生率', '报名人数', '学生名单', '春季留生率', '', '', '', ''],
           ];
-          // 每格四边 [上, 下, 左, 右]：thick=外框粗线  medium=表头内线  null=合并区内部不画
           var headEdges = [
-            [ // 第 1 行
-              ['thick', null, 'thick', 'medium'],
-              ['thick', 'medium', 'medium', null],
-              ['thick', 'medium', null, 'medium'],
-              ['thick', 'medium', 'medium', null],
-              ['thick', 'medium', null, null],
-              ['thick', 'medium', null, 'medium'],
-              ['thick', 'medium', 'medium', null],
-              ['thick', 'medium', null, null],
-              ['thick', 'medium', null, 'medium'],
-              ['thick', null, 'medium', 'medium'],
-              ['thick', null, 'medium', 'medium'],
+            [
+              ['thick', null, 'thick', 'medium'], ['thick', 'medium', 'medium', null],
+              ['thick', 'medium', null, 'medium'], ['thick', 'medium', 'medium', null],
+              ['thick', 'medium', null, null], ['thick', 'medium', null, 'medium'],
+              ['thick', 'medium', 'medium', null], ['thick', 'medium', null, null],
+              ['thick', 'medium', null, 'medium'], ['thick', null, 'medium', 'medium'],
+              ['thick', null, 'medium', 'medium'], ['thick', null, 'medium', 'medium'],
               ['thick', null, 'medium', 'thick'],
             ],
-            [ // 第 2 行
-              [null, 'medium', 'thick', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              ['medium', 'medium', 'medium', 'medium'],
-              [null, 'medium', 'medium', 'medium'],
-              [null, 'medium', 'medium', 'medium'],
+            [
+              [null, 'medium', 'thick', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], [null, 'medium', 'medium', 'medium'],
+              [null, 'medium', 'medium', 'medium'], [null, 'medium', 'medium', 'medium'],
               [null, 'medium', 'medium', 'thick'],
             ],
           ];
@@ -1822,7 +1550,7 @@
           var sheet = [];
           sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
           sheet.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
-          sheet.push('<dimension ref="A1:L' + (2 + rows.length) + '"/>');
+          sheet.push('<dimension ref="A1:M' + (2 + rows.length) + '"/>');
           sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
           sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
           sheet.push('<cols>' + WIDTHS.map(function (w, k) {
@@ -1832,15 +1560,13 @@
           sheet.push('<row r="1" ht="28" customHeight="1">');
           HEAD_ROWS[0].forEach(function (v, c) {
             var e = headEdges[0][c];
-            var st = styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center');
-            sheet.push(cellStr(KEYS[c] + '1', v, st));
+            sheet.push(cellStr(KEYS[c] + '1', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center')));
           });
           sheet.push('</row>');
           sheet.push('<row r="2" ht="24" customHeight="1">');
           HEAD_ROWS[1].forEach(function (v, c) {
             var e = headEdges[1][c];
-            var st = styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center');
-            sheet.push(cellStr(KEYS[c] + '2', v, st));
+            sheet.push(cellStr(KEYS[c] + '2', v, styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center')));
           });
           sheet.push('</row>');
 
@@ -1852,14 +1578,14 @@
               estLines(r.list, WIDTHS[2]),
               estLines(r.wList, WIDTHS[4]),
               estLines(r.sList, WIDTHS[7]),
-              estNoteLines(r.noteLines, WIDTHS[11]),
+              estNoteLines(r.noteLines, WIDTHS[12]),
               1
             );
             var ht = Math.min(409, Math.max(34, lines * 14 + 6));
             sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">');
-            for (var c = 0; c < 12; c++) {
+            for (var c = 0; c < 13; c++) {
               var b = borderId('thin', isLast ? 'thick' : 'thin', c === 0 ? 'thick' : 'thin',
-                c === 11 ? 'thick' : 'thin');
+                c === 12 ? 'thick' : 'thin');
               var st = styleId(0, b, LEFT_COLS[c] ? 'left' : 'center');
               var ref = KEYS[c] + rn;
               if (c === 0) sheet.push(cellStr(ref, r.teacher, st));
@@ -1872,13 +1598,17 @@
               else if (c === 7) sheet.push(cellStr(ref, r.sList.join('、'), st));
               else if (c === 8) sheet.push(cellStr(ref, r.sRate.toFixed(1) + '%', st));
               else if (c === 9) sheet.push(cellNum(ref, r.stay, st));
-              else if (c === 10) sheet.push(cellNum(ref, r.rank, st));
+              else if (c === 10) sheet.push(cellStr(ref, r.stayRate.toFixed(1) + '%', st));
+              else if (c === 11) sheet.push(cellNum(ref, r.rank, st));
               else sheet.push(cellStr(ref, r.noteLines.join('\n'), st));
             }
             sheet.push('</row>');
           });
           sheet.push('</sheetData>');
-          sheet.push('<mergeCells count="7"><mergeCell ref="A1:A2"/><mergeCell ref="B1:C1"/><mergeCell ref="D1:F1"/><mergeCell ref="G1:I1"/><mergeCell ref="J1:J2"/><mergeCell ref="K1:K2"/><mergeCell ref="L1:L2"/></mergeCells>');
+          sheet.push('<mergeCells count="8">' +
+            '<mergeCell ref="A1:A2"/><mergeCell ref="B1:C1"/><mergeCell ref="D1:F1"/>' +
+            '<mergeCell ref="G1:I1"/><mergeCell ref="J1:J2"/><mergeCell ref="K1:K2"/>' +
+            '<mergeCell ref="L1:L2"/><mergeCell ref="M1:M2"/></mergeCells>');
           sheet.push('</worksheet>');
 
           var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
