@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612131024"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131024">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612131032"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131032">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1712,34 +1712,63 @@
           var enc = new TextEncoder();
           var paidAll = {};
           ((window.__qyPaidAll) || []).forEach(function (n) { paidAll[n] = 1; });
-          var COLS = [
-            { w: 12 }, { w: 9 }, { w: 42 }, { w: 9 }, { w: 42 }, { w: 11 },
-            { w: 9 }, { w: 42 }, { w: 11 }, { w: 11 }, { w: 9 }, { w: 40 },
-          ];
+          var WIDTHS = [12, 9, 42, 9, 42, 11, 9, 42, 11, 11, 9, 40];
           var KEYS = 'ABCDEFGHIJKL';
+          var LEFT_COLS = { 2: 1, 4: 1, 7: 1, 11: 1 };
 
-          function strCell(ref, text, st) {
-            return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is><t xml:space="preserve">' +
-              xmlEsc(text) + '</t></is></c>';
+          // ---------- 边框 ----------
+          var borderXml = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
+          var borderCache = { '||||': 0 };
+          function edge(tag, style) {
+            if (!style) return '<' + tag + '/>';
+            return '<' + tag + ' style="' + style + '"><color rgb="FF000000"/></' + tag + '>';
           }
-          function numCell(ref, num, st) {
+          function borderId(t, b, l, r) {
+            var key = (t || '') + '|' + (b || '') + '|' + (l || '') + '|' + (r || '');
+            if (borderCache[key] !== undefined) return borderCache[key];
+            borderXml.push('<border>' + edge('left', l) + edge('right', r) +
+              edge('top', t) + edge('bottom', b) + '<diagonal/></border>');
+            borderCache[key] = borderXml.length - 1;
+            return borderCache[key];
+          }
+
+          // ---------- 单元格格式 ----------
+          var xfXml = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+            '<alignment horizontal="center" vertical="center"/></xf>'];
+          var xfCache = { '0|0|center': 0 };
+          function styleId(fontId, borderIdx, align) {
+            var key = fontId + '|' + borderIdx + '|' + align;
+            if (xfCache[key] !== undefined) return xfCache[key];
+            var al = align === 'left'
+              ? '<alignment horizontal="left" vertical="center" wrapText="1"/>'
+              : '<alignment horizontal="center" vertical="center" wrapText="1"/>';
+            xfXml.push('<xf numFmtId="0" fontId="' + fontId + '" fillId="0" borderId="' + borderIdx +
+              '" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' + al + '</xf>');
+            xfCache[key] = xfXml.length - 1;
+            return xfCache[key];
+          }
+
+          function esc(v) { return xmlEsc(v); }
+          function cellStr(ref, text, st) {
+            if (text === '' || text === null || text === undefined) {
+              return '<c r="' + ref + '" s="' + st + '"/>';
+            }
+            return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is><t xml:space="preserve">' +
+              esc(text) + '</t></is></c>';
+          }
+          function cellNum(ref, num, st) {
             return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>';
           }
-          function richCell(ref, parts, st) {
-            var runs = parts.map(function (p) {
+          function cellRich(ref, names, st) {
+            var runs = names.map(function (n, i) {
+              var t = (i ? '、' : '') + n;
               return '<r><rPr><sz val="11"/><rFont val="微软雅黑"/>' +
-                (p.paid ? '<color rgb="FFFF0000"/>' : '') +
-                '</rPr><t xml:space="preserve">' + xmlEsc(p.t) + '</t></r>';
+                (paidAll[n] ? '<color rgb="FFFF0000"/>' : '') +
+                '</rPr><t xml:space="preserve">' + esc(t) + '</t></r>';
             }).join('');
             return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is>' + runs + '</is></c>';
           }
-          function nameParts(names) {
-            var parts = [];
-            names.forEach(function (n, i) {
-              parts.push({ t: (i ? '、' : '') + n, paid: !!paidAll[n] });
-            });
-            return parts;
-          }
+
           function estLines(names, width) {
             var units = 0;
             names.forEach(function (n, i) { units += String(n).length * 2 + (i ? 1 : 0); });
@@ -1747,11 +1776,35 @@
           }
           function estNoteLines(lines, width) {
             var total = 0;
-            lines.forEach(function (l) {
-              total += Math.max(1, Math.ceil((String(l).length * 2) / width));
-            });
+            lines.forEach(function (l) { total += Math.max(1, Math.ceil((String(l).length * 2) / width)); });
             return Math.max(1, total);
           }
+
+          // ---------- 表头（含合并区逐格描边）----------
+          // merge: A1:A2  B1:C1  D1:E1  F1:F2  G1:H1  I1:I2  J1:J2  K1:K2  L1:L2
+          var HEAD_ROWS = [
+            ['任课老师', '秋季学生', '', '寒假报名', '', '寒假留生率', '春季报名', '', '春季留生率', '总留生人数', '留生排名', '备注（未全额缴费情况）'],
+            ['', '学生人数', '学生名单', '报名人数', '学生名单', '', '报名人数', '学生名单', '', '', '', ''],
+          ];
+          // 每个单元格的四边：thick 外框 / medium 表头内线 / null 无
+          var headEdges = [
+            [ // 第 1 行
+              ['thick', '', 'thick', 'medium'], ['thick', 'medium', 'medium', ''],
+              ['thick', 'medium', '', 'medium'], ['thick', 'medium', 'medium', ''],
+              ['thick', 'medium', '', 'medium'], ['thick', '', 'medium', 'medium'],
+              ['thick', 'medium', 'medium', ''], ['thick', 'medium', '', 'medium'],
+              ['thick', '', 'medium', 'medium'], ['thick', '', 'medium', 'medium'],
+              ['thick', '', 'medium', 'medium'], ['thick', '', 'medium', 'thick'],
+            ],
+            [ // 第 2 行
+              ['', 'medium', 'thick', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['', 'medium', 'medium', 'medium'],
+              ['medium', 'medium', 'medium', 'medium'], ['medium', 'medium', 'medium', 'medium'],
+              ['', 'medium', 'medium', 'medium'], ['', 'medium', 'medium', 'medium'],
+              ['', 'medium', 'medium', 'medium'], ['', 'medium', 'medium', 'thick'],
+            ],
+          ];
 
           var sheet = [];
           sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
@@ -1759,43 +1812,57 @@
           sheet.push('<dimension ref="A1:L' + (2 + rows.length) + '"/>');
           sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
           sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
-          sheet.push('<cols>' + COLS.map(function (c, i) {
-            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.w + '" customWidth="1"/>';
+          sheet.push('<cols>' + WIDTHS.map(function (w, k) {
+            return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + w + '" customWidth="1"/>';
           }).join('') + '</cols>');
           sheet.push('<sheetData>');
-          sheet.push('<row r="1" ht="28" customHeight="1">' +
-            strCell('A1', '任课老师', 1) + strCell('B1', '秋季学生', 1) + strCell('D1', '寒假报名', 1) +
-            strCell('F1', '寒假留生率', 1) + strCell('G1', '春季报名', 1) + strCell('I1', '春季留生率', 1) +
-            strCell('J1', '总留生人数', 1) + strCell('K1', '留生排名', 1) +
-            strCell('L1', '备注（未全额缴费情况）', 1) + '</row>');
-          sheet.push('<row r="2" ht="24" customHeight="1">' +
-            strCell('B2', '学生人数', 1) + strCell('C2', '学生名单', 1) +
-            strCell('D2', '报名人数', 1) + strCell('E2', '学生名单', 1) +
-            strCell('G2', '报名人数', 1) + strCell('H2', '学生名单', 1) + '</row>');
+          sheet.push('<row r="1" ht="28" customHeight="1">');
+          HEAD_ROWS[0].forEach(function (v, c) {
+            var e = headEdges[0][c];
+            var st = styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center');
+            sheet.push(cellStr(KEYS[c] + '1', v, st));
+          });
+          sheet.push('</row>');
+          sheet.push('<row r="2" ht="24" customHeight="1">');
+          HEAD_ROWS[1].forEach(function (v, c) {
+            var e = headEdges[1][c];
+            var st = styleId(1, borderId(e[0], e[1], e[2], e[3]), 'center');
+            sheet.push(cellStr(KEYS[c] + '2', v, st));
+          });
+          sheet.push('</row>');
 
+          var lastRow = 2 + rows.length;
           rows.forEach(function (r, i) {
             var rn = i + 3;
+            var isLast = rn === lastRow;
             var lines = Math.max(
-              estLines(r.list, COLS[2].w),
-              estLines(r.wList, COLS[4].w),
-              estLines(r.sList, COLS[7].w),
-              estNoteLines(r.noteLines, COLS[11].w),
+              estLines(r.list, WIDTHS[2]),
+              estLines(r.wList, WIDTHS[4]),
+              estLines(r.sList, WIDTHS[7]),
+              estNoteLines(r.noteLines, WIDTHS[11]),
               1
             );
             var ht = Math.min(409, Math.max(34, lines * 14 + 6));
-            sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">' +
-              strCell('A' + rn, r.teacher, 0) +
-              numCell('B' + rn, r.total, 0) +
-              richCell('C' + rn, nameParts(r.list), 2) +
-              numCell('D' + rn, r.wCount, 0) +
-              strCell('E' + rn, r.wList.join('、'), 2) +
-              strCell('F' + rn, r.wRate.toFixed(1) + '%', 0) +
-              numCell('G' + rn, r.sCount, 0) +
-              strCell('H' + rn, r.sList.join('、'), 2) +
-              strCell('I' + rn, r.sRate.toFixed(1) + '%', 0) +
-              numCell('J' + rn, r.stay, 0) +
-              numCell('K' + rn, r.rank, 0) +
-              strCell('L' + rn, r.noteLines.join('\n'), 2) + '</row>');
+            sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">');
+            for (var c = 0; c < 12; c++) {
+              var b = borderId('thin', isLast ? 'thick' : 'thin', c === 0 ? 'thick' : 'thin',
+                c === 11 ? 'thick' : 'thin');
+              var st = styleId(0, b, LEFT_COLS[c] ? 'left' : 'center');
+              var ref = KEYS[c] + rn;
+              if (c === 0) sheet.push(cellStr(ref, r.teacher, st));
+              else if (c === 1) sheet.push(cellNum(ref, r.total, st));
+              else if (c === 2) sheet.push(cellRich(ref, r.list, st));
+              else if (c === 3) sheet.push(cellNum(ref, r.wCount, st));
+              else if (c === 4) sheet.push(cellStr(ref, r.wList.join('、'), st));
+              else if (c === 5) sheet.push(cellStr(ref, r.wRate.toFixed(1) + '%', st));
+              else if (c === 6) sheet.push(cellNum(ref, r.sCount, st));
+              else if (c === 7) sheet.push(cellStr(ref, r.sList.join('、'), st));
+              else if (c === 8) sheet.push(cellStr(ref, r.sRate.toFixed(1) + '%', st));
+              else if (c === 9) sheet.push(cellNum(ref, r.stay, st));
+              else if (c === 10) sheet.push(cellNum(ref, r.rank, st));
+              else sheet.push(cellStr(ref, r.noteLines.join('\n'), st));
+            }
+            sheet.push('</row>');
           });
           sheet.push('</sheetData>');
           sheet.push('<mergeCells count="9">' +
@@ -1809,16 +1876,9 @@
             '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font>' +
             '<font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
             '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
-            '<borders count="1"><border/></borders>' +
+            '<borders count="' + borderXml.length + '">' + borderXml.join('') + '</borders>' +
             '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-            '<cellXfs count="3">' +
-            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
-            '<alignment horizontal="center" vertical="center"/></xf>' +
-            '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
-            '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
-            '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
-            '</cellXfs>' +
+            '<cellXfs count="' + xfXml.length + '">' + xfXml.join('') + '</cellXfs>' +
             '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
             '</styleSheet>';
 
