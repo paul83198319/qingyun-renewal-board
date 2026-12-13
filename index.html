@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130102"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130102">
+    <script type="module" crossorigin src="./assets/index-DLyqGPYr.js?v=202612130939"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612130939">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1283,14 +1283,14 @@
           return cv;
         }
 
-        function exportRenewalRate() {
+        function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
               var rows = buildRenewalRate(d);
               window.__qyRenewalRate = rows;
               if (!rows.length) return alert('暂无可统计的教师数据');
               var cv = drawRenewalCanvas(rows);
-              function saveFallback(blob) {
+              function saveImage(blob) {
                 var a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = '续班率教师排名_' + stamp() + '.png';
@@ -1300,19 +1300,27 @@
                   URL.revokeObjectURL(a.href);
                   if (a.parentNode) a.parentNode.removeChild(a);
                 }, 1500);
-                alert('复制到剪贴板失败，已改为下载图片（可直接拖进微信）');
               }
               cv.toBlob(function (blob) {
                 if (!blob) return alert('图片生成失败，请重试');
+                if (mode === 'download') {
+                  saveImage(blob);
+                  return;
+                }
+                // 复制到剪贴板（可直接粘贴到微信/文档），失败则退回下载
                 if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
                   navigator.clipboard
                     .write([new ClipboardItem({ 'image/png': blob })])
                     .then(function () {
-                      alert('已生成表格图片并复制到剪贴板，可直接 Ctrl+V 粘贴到微信或文档');
+                      alert('表格图片已复制，打开微信聊天窗口按 Ctrl+V 即可粘贴');
                     })
-                    .catch(function () { saveFallback(blob); });
+                    .catch(function () {
+                      saveImage(blob);
+                      alert('复制到剪贴板失败，已改为下载图片（可直接拖进微信）');
+                    });
                 } else {
-                  saveFallback(blob);
+                  saveImage(blob);
+                  alert('当前浏览器不支持复制图片，已改为下载图片（可直接拖进微信）');
                 }
               }, 'image/png');
             })
@@ -1371,7 +1379,48 @@
             b.addEventListener('click', fn);
             return b;
           }
-          wrap.appendChild(mk('续报率计算', exportRenewalRate));
+          // 「续报率计算」下拉菜单：下载表单 / 复制表单到微信
+          var rateWrap = document.createElement('div');
+          rateWrap.style.cssText = 'position:relative;display:inline-flex';
+          var rateBtn = mk('续报率计算 ▾', function () {});
+          var menu = document.createElement('div');
+          menu.style.cssText =
+            'position:absolute;top:calc(100% + 6px);right:0;min-width:182px;background:#fff;' +
+            'border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 10px 24px rgba(15,23,42,.14);' +
+            'padding:4px;display:none;z-index:80;text-align:left';
+          function menuItem(label, fn) {
+            var it = document.createElement('button');
+            it.type = 'button';
+            it.textContent = label;
+            it.style.cssText =
+              'display:block;width:100%;text-align:left;border:0;background:transparent;color:#1f2937;' +
+              'font-size:12px;padding:7px 10px;border-radius:6px;cursor:pointer;white-space:nowrap';
+            it.addEventListener('mouseenter', function () { it.style.background = '#eff6ff'; });
+            it.addEventListener('mouseleave', function () { it.style.background = 'transparent'; });
+            it.addEventListener('click', function (e) {
+              e.stopPropagation();
+              menu.style.display = 'none';
+              fn();
+            });
+            return it;
+          }
+          menu.appendChild(menuItem('下载表单', function () { exportRenewalRate('download'); }));
+          menu.appendChild(menuItem('复制表单到微信', function () { exportRenewalRate('copy'); }));
+          var menuOpen = false;
+          rateBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            menuOpen = !menuOpen;
+            menu.style.display = menuOpen ? 'block' : 'none';
+          });
+          document.addEventListener('click', function () {
+            if (menuOpen) { menuOpen = false; menu.style.display = 'none'; }
+          });
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && menuOpen) { menuOpen = false; menu.style.display = 'none'; }
+          });
+          rateWrap.appendChild(rateBtn);
+          rateWrap.appendChild(menu);
+          wrap.appendChild(rateWrap);
           wrap.appendChild(mk('导出应续报名单', exportShouldRenew));
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
           wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
