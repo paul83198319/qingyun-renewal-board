@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-Cc0TZmnR.js?v=202612131628"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612131628">
+    <script type="module" crossorigin src="./assets/index-DayiXqWK.js?v=202612152207"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612152207">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1462,9 +1462,35 @@
           var orders = ((d.pd || {}).qualifiedOrders) || [];
           var paidAll = {};
           ((d.pd || {}).paidNamesAll || []).forEach(function (n) { paidAll[String(n).trim()] = 1; });
-          var noteMap = (d.pd || {}).notesByStudent || {};
+          var noteMap = {};
+          var _nb = (d.pd || {}).notesByStudent || {};
+          Object.keys(_nb).forEach(function (k) { noteMap[k] = (_nb[k] || []).slice(); });
+          // 人工指定的备注优先（覆盖自动识别的「有余款」等）
+          var _mn = (d.pd || {}).manualNote || {};
+          Object.keys(_mn).forEach(function (k) { noteMap[k] = [String(_mn[k])]; });
           var OV = (d.pd || {}).subjectTermOverride || {};
           var tSubj = qyTeacherSubjects(students);
+
+          // 底表里「学习科目」与「任课老师」按位置一一对应（语文、数学 / 袁瑶曜、赵光宇）
+          // 用它建 老师 → {学生: [科目]}，比"老师主教科目众数"更准，能处理一师多科
+          var pairMap = {};
+          function addPair(t, n, subj) {
+            pairMap[t] = pairMap[t] || {};
+            pairMap[t][n] = pairMap[t][n] || [];
+            if (subj && pairMap[t][n].indexOf(subj) < 0) pairMap[t][n].push(subj);
+          }
+          students.forEach(function (st) {
+            var nm = String(st['学生姓名'] || '').trim();
+            if (!nm) return;
+            var subs = qySplit(st['学习科目']);
+            var tss = qySplit(st['任课老师']);
+            if (!tss.length) return;
+            tss.forEach(function (t, i) {
+              var sj = subs[i] || (subs.length === 1 ? subs[0] : '');
+              var key = sj && sj !== '未标注' ? (QY_SUBJ_FULL[sj] || '') : '';
+              addPair(t, nm, key);
+            });
+          });
 
           var tStudents = {};
           students.forEach(function (st) {
@@ -1502,9 +1528,20 @@
             var hasAny = Object.keys(bySubj).length > 0;
             Object.keys(tStudents).forEach(function (t) {
               if (tStudents[t].indexOf(nm) < 0) return;
+              // 该老师在该学生名下实际任教的科目（位置对应），优先于"老师主教科目"
+              var mine = (pairMap[t] || {})[nm] || [];
               var ts = tSubj[t];
               var inW = false, inS = false;
-              if (!ts || !hasAny) {
+              if (mine.length) {
+                // 有精确的科目对应：该学生这几科里，任一科续报该学期即计入
+                var hitW = false, hitS = false;
+                mine.forEach(function (k) {
+                  if (!bySubj[k]) return;
+                  if (bySubj[k].indexOf('寒') >= 0) hitW = true;
+                  if (bySubj[k].indexOf('春') >= 0) hitS = true;
+                });
+                inW = hitW; inS = hitS;
+              } else if (!ts || !hasAny) {
                 // 老师科目未知或报单科目缺失 → 退回按学期判断（避免误删真实续报）
                 var terms = qyTerms(o.termText);
                 inW = terms.indexOf('寒') >= 0;
