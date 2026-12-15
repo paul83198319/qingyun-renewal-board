@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-DayiXqWK.js?v=202612152207"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bc1Zr8OI.css?v=202612152207">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612152242"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612152242">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1266,11 +1266,19 @@
               sCount: sl.length, sList: sl,
               wRate: total ? (wl.length / total) * 100 : 0,
               sRate: total ? (sl.length / total) * 100 : 0,
+              // 留生率（页面显示值）= 寒假∪春季去重人数 / 应续报人数
+              stayRate: (function () {
+                var m = {};
+                wl.forEach(function (n) { m[n] = 1; });
+                sl.forEach(function (n) { m[n] = 1; });
+                return total ? (Object.keys(m).length / total) * 100 : 0;
+              })(),
               remark: '',
             };
           }).filter(function (r) { return !QY_HIDDEN_TEACHERS[r.teacher]; })
             .sort(function (a, b) {
-              return b.sRate - a.sRate || b.wRate - a.wRate || b.total - a.total;
+              // 与页面（TeacherRenewalTable）同一排序：留生率降序 → 购票率 → 应续报人数
+              return b.stayRate - a.stayRate || b.wRate - a.wRate || b.total - a.total;
             });
           rows.forEach(function (r, i) { r.rank = i + 1; });
           return rows;
