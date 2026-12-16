@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612161008"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612161008">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612161012"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612161012">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -2135,7 +2135,8 @@
             var cur = '', lines = [];
             for (var i = 0; i < r.missing.length; i++) {
               var nm = r.missing[i];
-              var seg = (lines.length ? '、' : '') + nm;
+              // 分隔符看「当前行是否已有名字」，不能用 lines.length（换行前它一直是 0，导致整行没顿号）
+              var seg = (cur ? '、' : '') + nm;
               if (probe.measureText(cur + seg).width > COLS[5].w - 16 && cur) {
                 lines.push(cur); cur = nm;
               } else cur += seg;
