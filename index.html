@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612152242"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612152242">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612160931"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612160931">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1976,6 +1976,281 @@
           ]);
         }
 
+        // ==================== 未续报学员名单（下载 Excel / 复制图片到微信）====================
+        // 口径：某老师秋季带生里，寒假和春季都没有续报（不在 wList∪sList）的学生
+        function buildNotRenewRows(rows) {
+          return (rows || []).map(function (r) {
+            var paidMap = {};
+            (r.wList || []).forEach(function (n) { paidMap[n] = 1; });
+            (r.sList || []).forEach(function (n) { paidMap[n] = 1; });
+            var missing = (r.list || []).filter(function (n) { return !paidMap[n]; });
+            return {
+              teacher: r.teacher,
+              total: r.total || 0,
+              renewed: r.stay || 0,
+              rate: typeof r.stayRate === 'number' ? r.stayRate : 0,
+              missingCount: missing.length,
+              missing: missing,
+              rank: r.rank || 0,
+            };
+          });
+        }
+
+        function buildNotRenewXlsx(rows) {
+          var enc = new TextEncoder();
+          var KEYS = 'ABCDEF';
+          var WIDTHS = [12, 14, 14, 11, 14, 70];
+          var borderXml = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
+          var borderCache = { '||||': 0 };
+          function edge(tag, style) {
+            if (!style) return '<' + tag + '/>';
+            return '<' + tag + ' style="' + style + '"><color rgb="FF000000"/></' + tag + '>';
+          }
+          function borderId(t, b, l, r) {
+            var key = (t || '') + '|' + (b || '') + '|' + (l || '') + '|' + (r || '');
+            if (borderCache[key] !== undefined) return borderCache[key];
+            borderXml.push('<border>' + edge('left', l) + edge('right', r) +
+              edge('top', t) + edge('bottom', b) + '<diagonal/></border>');
+            borderCache[key] = borderXml.length - 1;
+            return borderXml.length - 1;
+          }
+          var xfXml = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+            '<alignment horizontal="center" vertical="center"/></xf>'];
+          var xfCache = { '0|0|0|center': 0 };
+          function styleId(fontId, borderIdx, fillId, align) {
+            fillId = fillId || 0;
+            var key = fontId + '|' + borderIdx + '|' + fillId + '|' + align;
+            if (xfCache[key] !== undefined) return xfCache[key];
+            var al = align === 'left'
+              ? '<alignment horizontal="left" vertical="center" wrapText="1"/>'
+              : '<alignment horizontal="center" vertical="center" wrapText="1"/>';
+            xfXml.push('<xf numFmtId="0" fontId="' + fontId + '" fillId="' + fillId + '" borderId="' + borderIdx +
+              '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + al + '</xf>');
+            xfCache[key] = xfXml.length - 1;
+            return xfXml.length - 1;
+          }
+          function cellStr(ref, text, st) {
+            if (text === '' || text === null || text === undefined) return '<c r="' + ref + '" s="' + st + '"/>';
+            return '<c r="' + ref + '" t="inlineStr" s="' + st + '"><is><t xml:space="preserve">' +
+              xmlEsc(text) + '</t></is></c>';
+          }
+          function cellNum(ref, num, st) { return '<c r="' + ref + '" s="' + st + '"><v>' + num + '</v></c>'; }
+          function estLines(names, width) {
+            var units = 0;
+            names.forEach(function (n, i) { units += String(n).length * 2 + (i ? 1 : 0); });
+            return Math.max(1, Math.ceil(units / width));
+          }
+
+          var HEAD = ['老师姓名', '秋季带生总数', '已续报学员数', '续报率', '未续报学员数', '未续报学员名单'];
+          var sheet = [];
+          sheet.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+          sheet.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+          sheet.push('<dimension ref="A1:F' + (1 + rows.length) + '"/>');
+          sheet.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+          sheet.push('<sheetFormatPr defaultRowHeight="18"/>');
+          sheet.push('<cols>' + WIDTHS.map(function (w, k) {
+            return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + w + '" customWidth="1"/>';
+          }).join('') + '</cols>');
+          sheet.push('<sheetData>');
+          sheet.push('<row r="1" ht="28" customHeight="1">');
+          HEAD.forEach(function (v, c) {
+            sheet.push(cellStr(KEYS[c] + '1', v, styleId(1, borderId('thick', 'thin', 'thick', 'thin'), 0, 'center')));
+          });
+          sheet.push('</row>');
+          rows.forEach(function (r, i) {
+            var rn = i + 2;
+            var isLast = rn === rows.length + 1;
+            var lines = estLines(r.missing, WIDTHS[5]);
+            var ht = Math.min(409, Math.max(34, lines * 14 + 6));
+            sheet.push('<row r="' + rn + '" ht="' + ht + '" customHeight="1">');
+            for (var c = 0; c < 6; c++) {
+              var b = borderId('thin', isLast ? 'thick' : 'thin', c === 0 ? 'thick' : 'thin',
+                c === 5 ? 'thick' : 'thin');
+              var st = styleId(0, b, 0, c === 5 ? 'left' : 'center');
+              var ref = KEYS[c] + rn;
+              if (c === 0) sheet.push(cellStr(ref, r.teacher, st));
+              else if (c === 1) sheet.push(cellNum(ref, r.total, st));
+              else if (c === 2) sheet.push(cellNum(ref, r.renewed, st));
+              else if (c === 3) sheet.push(cellStr(ref, r.rate.toFixed(1) + '%', st));
+              else if (c === 4) sheet.push(cellNum(ref, r.missingCount, st));
+              else sheet.push(cellStr(ref, r.missing.join('、'), st));
+            }
+            sheet.push('</row>');
+          });
+          sheet.push('</sheetData></worksheet>');
+
+          var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<fonts count="2"><font><sz val="11"/><name val="微软雅黑"/></font>' +
+            '<font><b/><sz val="11"/><name val="微软雅黑"/></font></fonts>' +
+            '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
+            '<fill><patternFill patternType="gray125"/></fill></fills>' +
+            '<borders count="' + borderXml.length + '">' + borderXml.join('') + '</borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+            '<cellXfs count="' + xfXml.length + '">' + xfXml.join('') + '</cellXfs>' +
+            '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+            '</styleSheet>';
+          var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="未续报学员名单" sheetId="1" r:id="rId1"/></sheets></workbook>';
+          var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+            '</Types>';
+          var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+            '</Relationships>';
+          var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+            '</Relationships>';
+          return makeZip([
+            { name: '[Content_Types].xml', data: enc.encode(ct) },
+            { name: '_rels/.rels', data: enc.encode(rels) },
+            { name: 'xl/workbook.xml', data: enc.encode(wb) },
+            { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
+            { name: 'xl/styles.xml', data: enc.encode(styles) },
+            { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet.join('')) },
+          ]);
+        }
+
+        function drawNotRenewCanvas(rows) {
+          var COLS = [
+            { w: 96 }, { w: 92 }, { w: 92 }, { w: 74 }, { w: 92 }, { w: 420 },
+          ];
+          var HEAD = ['老师姓名', '秋季带生总数', '已续报学员数', '续报率', '未续报学员数', '未续报学员名单'];
+          var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
+          var titleH = 50, headH = 34;
+          var LIST_FONT = '12px "Microsoft YaHei", "PingFang SC", sans-serif';
+          var probe = document.createElement('canvas').getContext('2d');
+          var layouts = rows.map(function (r) {
+            probe.font = LIST_FONT;
+            var cur = '', lines = [];
+            for (var i = 0; i < r.missing.length; i++) {
+              var nm = r.missing[i];
+              var seg = (lines.length ? '、' : '') + nm;
+              if (probe.measureText(cur + seg).width > COLS[5].w - 16 && cur) {
+                lines.push(cur); cur = nm;
+              } else cur += seg;
+            }
+            if (cur) lines.push(cur);
+            if (!lines.length) lines = ['（无）'];
+            return { lines: lines, h: Math.max(38, lines.length * 18 + 12) };
+          });
+          var H = titleH + headH + layouts.reduce(function (a, l) { return a + l.h; }, 0) + 6;
+          var dpr = 2;
+          var cv = document.createElement('canvas');
+          cv.width = W * dpr; cv.height = H * dpr;
+          var g = cv.getContext('2d');
+          g.scale(dpr, dpr);
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+          // 标题
+          g.fillStyle = '#0f172a';
+          g.font = 'bold 17px "Microsoft YaHei", "PingFang SC", sans-serif';
+          g.textBaseline = 'middle'; g.textAlign = 'left';
+          g.fillText('未续报学员名单', 16, titleH / 2 + 2);
+          g.font = '11px "Microsoft YaHei", "PingFang SC", sans-serif';
+          g.fillStyle = '#64748b';
+          g.fillText('口径：秋季带生中，寒假与春季均未续报的学生', 190, titleH / 2 + 2);
+          // 表头
+          var x = 0;
+          g.fillStyle = '#f1f5f9';
+          g.fillRect(0, titleH, W, headH);
+          g.font = 'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+          g.fillStyle = '#1e293b'; g.textAlign = 'center';
+          for (var c = 0; c < HEAD.length; c++) {
+            g.fillText(HEAD[c], x + COLS[c].w / 2, titleH + headH / 2);
+            x += COLS[c].w;
+          }
+          g.strokeStyle = '#cbd5e1'; g.lineWidth = 1;
+          g.strokeRect(0.5, titleH + 0.5, W - 1, headH - 1);
+          // 数据行
+          var y = titleH + headH;
+          rows.forEach(function (r, i) {
+            var lay = layouts[i], h = lay.h;
+            if (i % 2 === 1) { g.fillStyle = '#f8fafc'; g.fillRect(0, y, W, h); }
+            var vals = [r.teacher, String(r.total), String(r.renewed), r.rate.toFixed(1) + '%', String(r.missingCount)];
+            var cx = 0;
+            g.font = '12px "Microsoft YaHei", "PingFang SC", sans-serif';
+            for (var c = 0; c < vals.length; c++) {
+              g.fillStyle = c === 3 ? '#059669' : '#0f172a';
+              g.textAlign = 'center'; g.textBaseline = 'middle';
+              g.fillText(vals[c], cx + COLS[c].w / 2, y + h / 2);
+              cx += COLS[c].w;
+            }
+            g.fillStyle = '#dc2626'; g.textAlign = 'left'; g.textBaseline = 'top';
+            g.font = LIST_FONT;
+            var ty = y + (h - lay.lines.length * 18) / 2 + 2;
+            lay.lines.forEach(function (ln) { g.fillText(ln, cx + 8, ty); ty += 18; });
+            g.strokeStyle = '#e2e8f0';
+            g.beginPath(); g.moveTo(0, y + h + 0.5); g.lineTo(W, y + h + 0.5); g.stroke();
+            y += h;
+          });
+          return cv;
+        }
+
+        function exportNotRenewList(mode) {
+          loadExportData()
+            .then(function (d) {
+              var base = buildRateRows(d);
+              if (!base.length) return alert('暂无可统计的教师数据');
+              var rows = buildNotRenewRows(base);
+              window.__qyNotRenew = rows;
+              if (mode === 'download') {
+                var xlsx = buildNotRenewXlsx(rows);
+                var ax = document.createElement('a');
+                ax.href = URL.createObjectURL(xlsx);
+                ax.download = '未续报学员名单_' + stamp() + '.xlsx';
+                document.body.appendChild(ax); ax.click();
+                window.setTimeout(function () {
+                  URL.revokeObjectURL(ax.href);
+                  if (ax.parentNode) ax.parentNode.removeChild(ax);
+                }, 1500);
+                return;
+              }
+              var cv = drawNotRenewCanvas(rows);
+              function saveImage(blob) {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = '未续报学员名单_' + stamp() + '.png';
+                document.body.appendChild(a); a.click();
+                window.setTimeout(function () {
+                  URL.revokeObjectURL(a.href);
+                  if (a.parentNode) a.parentNode.removeChild(a);
+                }, 1500);
+              }
+              cv.toBlob(function (blob) {
+                if (!blob) return alert('图片生成失败，请重试');
+                if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+                  navigator.clipboard
+                    .write([new ClipboardItem({ 'image/png': blob })])
+                    .then(function () {
+                      showToast('已复制未续报名单图片\n正在唤起微信：若弹出「是否打开 Weixin」请点允许；\n若微信没自动弹出，请手动切到微信，选好联系人后按 Ctrl+V', 7000);
+                      window.setTimeout(openWeChatWindow, 250);
+                    })
+                    .catch(function () {
+                      saveImage(blob);
+                      showToast('复制到剪贴板失败，已改为下载图片（可直接拖进微信）', 6000);
+                    });
+                } else {
+                  saveImage(blob);
+                  showToast('当前浏览器不支持复制图片，已改为下载图片（可直接拖进微信）', 6000);
+                }
+              }, 'image/png');
+            })
+            .catch(function (err) {
+              console.error('[未续报名单导出失败]', err);
+              alert('生成失败：' + (err && err.message ? err.message : '请稍后重试'));
+            });
+        }
+
         function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
@@ -2126,6 +2401,42 @@
           rateWrap.appendChild(rateBtn);
           rateWrap.appendChild(menu);
           wrap.appendChild(rateWrap);
+          // 「未续报学员名单」下拉：下载 / 复制图片
+          var nrWrap = document.createElement('div');
+          nrWrap.style.cssText = 'position:relative;display:inline-flex';
+          var nrBtn = mk('未续报学员名单 ▾', function () {});
+          var nrMenu = document.createElement('div');
+          nrMenu.style.cssText =
+            'position:absolute;top:calc(100% + 6px);right:0;min-width:182px;background:#fff;' +
+            'border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 10px 24px rgba(15,23,42,.14);' +
+            'padding:4px;display:none;z-index:80;text-align:left';
+          function nrItem(label, fn) {
+            var it = document.createElement('button');
+            it.type = 'button'; it.textContent = label;
+            it.style.cssText =
+              'display:block;width:100%;text-align:left;border:0;background:transparent;color:#1f2937;' +
+              'font-size:12px;padding:7px 10px;border-radius:6px;cursor:pointer;white-space:nowrap';
+            it.addEventListener('mouseenter', function () { it.style.background = '#eff6ff'; });
+            it.addEventListener('mouseleave', function () { it.style.background = 'transparent'; });
+            it.addEventListener('click', function (e) {
+              e.stopPropagation(); nrMenu.style.display = 'none'; fn();
+            });
+            return it;
+          }
+          nrMenu.appendChild(nrItem('下载表单（Excel）', function () { exportNotRenewList('download'); }));
+          nrMenu.appendChild(nrItem('复制表单到微信', function () { exportNotRenewList('copy'); }));
+          var nrOpen = false;
+          nrBtn.addEventListener('click', function (e) {
+            e.stopPropagation(); nrOpen = !nrOpen; nrMenu.style.display = nrOpen ? 'block' : 'none';
+          });
+          document.addEventListener('click', function () {
+            if (nrOpen) { nrOpen = false; nrMenu.style.display = 'none'; }
+          });
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && nrOpen) { nrOpen = false; nrMenu.style.display = 'none'; }
+          });
+          nrWrap.appendChild(nrBtn); nrWrap.appendChild(nrMenu);
+          wrap.appendChild(nrWrap);
           wrap.appendChild(mk('导出应续报名单', exportShouldRenew));
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
           wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
