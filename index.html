@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200928"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200928">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200951"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200951">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -2430,7 +2430,8 @@
             title.style.cssText = 'font-size:14px;font-weight:700;color:#0f172a;margin:14px 0 8px';
             bd.appendChild(title);
             var table = document.createElement('table');
-            table.style.cssText = 'width:100%;border-collapse:collapse;font-size:12px';
+            // min-width 让名单列不换行时表格能横向撑开，由弹窗 overflow:auto 滚动
+            table.style.cssText = 'width:100%;min-width:1500px;border-collapse:collapse;font-size:12px';
             var thead = document.createElement('thead');
             var trh = document.createElement('tr');
             HEAD.forEach(function (txt) {
@@ -2454,11 +2455,11 @@
                 var td = document.createElement('td');
                 td.textContent = val;
                 var bg = isTotal ? '#fef3c7' : (ci % 2 === 0 ? '#f8fafc' : '#fff');
-                td.style.cssText = 'border:1px solid #cbd5e1;padding:6px 8px;vertical-align:top;' +
+                td.style.cssText = 'border:1px solid #cbd5e1;padding:6px 8px;vertical-align:middle;' +
                   'background:' + bg + ';' + (isTotal ? 'font-weight:700;' : '') +
-                  (ci === 0 ? 'white-space:nowrap;text-align:center;' : '') +
-                  (ci === 1 || ci === 3 || ci === 5 || ci === 6 ? 'text-align:center;' : '') +
-                  'word-break:break-all;line-height:1.6';
+                  'white-space:nowrap;' + // 名单/数据尽量不换行，超宽由弹窗横向滚动容纳
+                  (ci === 0 || ci === 1 || ci === 3 || ci === 5 || ci === 6 ? 'text-align:center;' : '') +
+                  'line-height:1.6';
                 td.title = String(val);
                 tr.appendChild(td);
               });
