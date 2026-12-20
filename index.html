@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612161503"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612161503">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200913"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200913">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1465,7 +1465,7 @@
           return map;
         }
 
-        function buildRateRows(d) {
+        function buildRateRows(d, campusOut) {
           var students = ((d.st || {}).rows) || [];
           var orders = ((d.pd || {}).qualifiedOrders) || [];
           var paidAll = {};
@@ -1479,6 +1479,14 @@
           var OV = (d.pd || {}).subjectTermOverride || {};
           var tSubj = qyTeacherSubjects(students);
 
+          // 校区×老师 维度容器：campusAll[校区][老师] = 秋季在籍名单；
+          // campusWinter/campusSpring[校区][老师] = 寒/春续报名单（与教师表判定同源）
+          var campusAll = {}, campusWinter = {}, campusSpring = {};
+          function campusPush(bag, campus, teacher, name) {
+            if (!bag[campus]) bag[campus] = {};
+            if (!bag[campus][teacher]) bag[campus][teacher] = [];
+            if (bag[campus][teacher].indexOf(name) < 0) bag[campus][teacher].push(name);
+          }
           // 底表里「学习科目」与「任课老师」按位置一一对应（语文、数学 / 袁瑶曜、赵光宇）
           // 用它建 老师 → {学生: [科目]}，比"老师主教科目众数"更准，能处理一师多科
           var pairMap = {};
@@ -1493,23 +1501,27 @@
             var subs = qySplit(st['学习科目']);
             var tss = qySplit(st['任课老师']);
             if (!tss.length) return;
+            var cp = String(st['校区'] || '').trim() || '未标注';
             tss.forEach(function (t, i) {
               var sj = subs[i] || (subs.length === 1 ? subs[0] : '');
               var key = sj && sj !== '未标注' ? (QY_SUBJ_FULL[sj] || '') : '';
               addPair(t, nm, key);
+              campusPush(campusAll, cp, t, nm);
             });
           });
 
           var tStudents = {};
+          var nameToCampus = {}; // 学生 → 校区（校区续报统计用，与教师表同一份底表）
           students.forEach(function (st) {
             var name = String(st['学生姓名'] || '').trim();
             if (!name) return;
+            var cp = String(st['校区'] || '').trim() || '未标注';
+            nameToCampus[name] = cp;
             qySplit(st['任课老师']).forEach(function (t) {
               if (!tStudents[t]) tStudents[t] = [];
               if (tStudents[t].indexOf(name) < 0) tStudents[t].push(name);
             });
           });
-
           // 每张报单 → {科目: [学期]}
           var STU_TERMS = (d.pd || {}).studentSubjectTerms || {};
           function termOf(o) {
@@ -1570,6 +1582,12 @@
               }
               if (inW) { tWinter[t] = tWinter[t] || []; if (tWinter[t].indexOf(nm) < 0) tWinter[t].push(nm); }
               if (inS) { tSpring[t] = tSpring[t] || []; if (tSpring[t].indexOf(nm) < 0) tSpring[t].push(nm); }
+              // 校区维度：同一判定结果同时记到该学生所属校区（nameToCampus 来自底表）
+              var cpOfNm = nameToCampus[nm];
+              if (cpOfNm) {
+                if (inW) campusPush(campusWinter, cpOfNm, t, nm);
+                if (inS) campusPush(campusSpring, cpOfNm, t, nm);
+              }
             });
           });
 
@@ -1606,6 +1624,36 @@
               return b.stayRate - a.stayRate || b.sRate - a.sRate || b.total - a.total;
             });
           rows.forEach(function (r, i) { r.rank = i + 1; });
+
+          // 校区续报统计：按「校区 × 老师」聚合，口径与教师表完全一致
+          if (campusOut) {
+            var campusRows = [];
+            Object.keys(campusAll).sort().forEach(function (cp) {
+              Object.keys(campusAll[cp]).forEach(function (t) {
+                if (QY_HIDDEN_TEACHERS[t]) return;
+                var list = (campusAll[cp][t] || []).slice();
+                var wl = (campusWinter[cp] && campusWinter[cp][t]) || [];
+                var sl = (campusSpring[cp] && campusSpring[cp][t]) || [];
+                var stayMap = {};
+                wl.forEach(function (n) { stayMap[n] = 1; });
+                sl.forEach(function (n) { stayMap[n] = 1; });
+                var paid = list.filter(function (n) { return !!stayMap[n]; });
+                var un = list.filter(function (n) { return !stayMap[n]; });
+                campusRows.push({
+                  campus: cp, teacher: t,
+                  total: list.length, list: list,
+                  paidCount: paid.length, paidList: paid,
+                  unCount: un.length, unList: un,
+                  stayRate: list.length ? (paid.length / list.length) * 100 : 0,
+                });
+              });
+            });
+            campusRows.sort(function (a, b) {
+              if (a.campus !== b.campus) return a.campus.localeCompare(b.campus, 'zh-CN');
+              return b.stayRate - a.stayRate || b.total - a.total;
+            });
+            campusOut.rows = campusRows;
+          }
           return rows;
         }
 
@@ -2252,6 +2300,272 @@
             });
         }
 
+        // ===== 校区续报数据（2026-12-20 新增）=====
+        // 口径与教师续报表完全一致：复用 buildRateRows 内部判定，按「校区×老师」聚合。
+        // 呈现：弹窗内按校区分区，每校区一张表（8 列），末行为校区总数（按学生去重）。
+        function campusTotal(campusRows) {
+          // 校区合计：按学生去重（同一个学生可能挂多位老师，校区总数只算一次）
+          var allSet = {}, paidSet = {}, unSet = {};
+          campusRows.forEach(function (r) {
+            r.list.forEach(function (n) { allSet[n] = 1; });
+            r.paidList.forEach(function (n) { paidSet[n] = 1; });
+            r.unList.forEach(function (n) { unSet[n] = 1; });
+          });
+          var all = Object.keys(allSet);
+          // 未续报 = 在籍 - 已缴费（以并集为准，避免多老师口径差）
+          var un = all.filter(function (n) { return !paidSet[n]; });
+          return {
+            teacher: '校区合计（学生去重）',
+            total: all.length, list: all,
+            paidCount: all.filter(function (n) { return !!paidSet[n]; }).length,
+            paidList: all.filter(function (n) { return !!paidSet[n]; }),
+            unCount: un.length, unList: un,
+            stayRate: all.length ? (all.filter(function (n) { return !!paidSet[n]; }).length / all.length) * 100 : 0,
+          };
+        }
+
+        function exportCampusData(mode) {
+          loadExportData()
+            .then(function (d) {
+              var co = {};
+              buildRateRows(d, co);
+              var rows = co.rows || [];
+              if (!rows.length) return alert('暂无可统计的校区数据');
+              window.__qyCampusRows = rows;
+              // 按校区分组
+              var groups = {};
+              rows.forEach(function (r) {
+                if (!groups[r.campus]) groups[r.campus] = [];
+                groups[r.campus].push(r);
+              });
+              var campuses = Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'zh-CN'); });
+
+              if (mode === 'download') {
+                var xlsx = buildCampusXlsx(campuses, groups);
+                var ax = document.createElement('a');
+                ax.href = URL.createObjectURL(xlsx);
+                ax.download = '校区续报数据_' + stamp() + '.xlsx';
+                document.body.appendChild(ax); ax.click();
+                window.setTimeout(function () {
+                  URL.revokeObjectURL(ax.href);
+                  if (ax.parentNode) ax.parentNode.removeChild(ax);
+                }, 1500);
+                return;
+              }
+              showCampusDialog(campuses, groups);
+            })
+            .catch(function (err) {
+              console.error('[校区续报数据失败]', err);
+              alert('生成失败：' + (err && err.message ? err.message : '请稍后重试'));
+            });
+        }
+
+        function campusNames(list) {
+          return (list || []).join('、') || '—';
+        }
+
+        function showCampusDialog(campuses, groups) {
+          closeCampusDialog();
+          var ov = document.createElement('div');
+          ov.className = 'qy-campus-overlay';
+          ov.style.cssText = 'position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.55);' +
+            'pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:20px';
+          var card = document.createElement('div');
+          card.style.cssText = 'background:#fff;border-radius:12px;width:min(1400px,100%);' +
+            'max-height:88vh;overflow:auto;box-shadow:0 24px 60px rgba(15,23,42,.35)';
+          var hd = document.createElement('div');
+          hd.style.cssText = 'display:flex;align-items:center;gap:10px;padding:14px 20px;' +
+            'border-bottom:1px solid #e2e8f0;position:sticky;top:0;background:#fff;z-index:2';
+          var h = document.createElement('h3');
+          h.textContent = '校区续报数据';
+          h.style.cssText = 'margin:0;font-size:17px;font-weight:700;color:#0f172a;flex:1';
+          hd.appendChild(h);
+          var dl = document.createElement('button');
+          dl.type = 'button'; dl.textContent = '下载 Excel';
+          dl.style.cssText = 'border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:12px;' +
+            'font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer';
+          dl.addEventListener('click', function () {
+            var xlsx = buildCampusXlsx(campuses, groups);
+            var ax = document.createElement('a');
+            ax.href = URL.createObjectURL(xlsx);
+            ax.download = '校区续报数据_' + stamp() + '.xlsx';
+            document.body.appendChild(ax); ax.click();
+            window.setTimeout(function () { URL.revokeObjectURL(ax.href); if (ax.parentNode) ax.parentNode.removeChild(ax); }, 1500);
+          });
+          hd.appendChild(dl);
+          var cp = document.createElement('button');
+          cp.type = 'button'; cp.textContent = '复制表单到微信';
+          cp.style.cssText = 'border:1px solid #86efac;background:#f0fdf4;color:#15803d;font-size:12px;' +
+            'font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer';
+          cp.addEventListener('click', function () { copyCampusTables(campuses, groups); });
+          hd.appendChild(cp);
+          var x = document.createElement('button');
+          x.type = 'button'; x.textContent = '×';
+          x.style.cssText = 'border:0;background:#f1f5f9;color:#475569;width:30px;height:30px;' +
+            'border-radius:6px;font-size:20px;line-height:1;cursor:pointer';
+          x.addEventListener('click', closeCampusDialog);
+          hd.appendChild(x);
+          card.appendChild(hd);
+
+          var bd = document.createElement('div');
+          bd.style.cssText = 'padding:16px 20px';
+          var HEAD = ['任教老师', '秋季在籍学员数', '秋季在籍学员名单', '已缴费学员数', '已缴费学员名单',
+            '续报率', '未续报学员数', '未续报学员名单'];
+          campuses.forEach(function (campus) {
+            var title = document.createElement('div');
+            title.textContent = campus + '（' + groups[campus].length + ' 位老师）';
+            title.style.cssText = 'font-size:14px;font-weight:700;color:#0f172a;margin:14px 0 8px';
+            bd.appendChild(title);
+            var table = document.createElement('table');
+            table.style.cssText = 'width:100%;border-collapse:collapse;font-size:12px';
+            var thead = document.createElement('thead');
+            var trh = document.createElement('tr');
+            HEAD.forEach(function (txt) {
+              var th = document.createElement('th');
+              th.textContent = txt;
+              th.style.cssText = 'border:1px solid #cbd5e1;background:#f1f5f9;color:#334155;' +
+                'font-weight:700;padding:6px 8px;text-align:center;white-space:nowrap';
+              trh.appendChild(th);
+            });
+            thead.appendChild(trh); table.appendChild(thead);
+            var tbody = document.createElement('tbody');
+            var dataRows = groups[campus].slice();
+            var total = campusTotal(dataRows);
+            dataRows.push(total);
+            dataRows.forEach(function (r, idx) {
+              var tr = document.createElement('tr');
+              var isTotal = idx === dataRows.length - 1;
+              var cells = [r.teacher, r.total, campusNames(r.list), r.paidCount, campusNames(r.paidList),
+                Number(r.stayRate || 0).toFixed(1) + '%', r.unCount, campusNames(r.unList)];
+              cells.forEach(function (val, ci) {
+                var td = document.createElement('td');
+                td.textContent = val;
+                var bg = isTotal ? '#fef3c7' : (ci % 2 === 0 ? '#f8fafc' : '#fff');
+                td.style.cssText = 'border:1px solid #cbd5e1;padding:6px 8px;vertical-align:top;' +
+                  'background:' + bg + ';' + (isTotal ? 'font-weight:700;' : '') +
+                  (ci === 0 ? 'white-space:nowrap;text-align:center;' : '') +
+                  (ci === 1 || ci === 3 || ci === 5 || ci === 6 ? 'text-align:center;' : '') +
+                  'word-break:break-all;line-height:1.6';
+                td.title = String(val);
+                tr.appendChild(td);
+              });
+              tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            bd.appendChild(table);
+          });
+          card.appendChild(bd);
+          ov.appendChild(card);
+          ov.addEventListener('click', function (e) { if (e.target === ov) closeCampusDialog(); });
+          document.body.appendChild(ov);
+        }
+
+        function closeCampusDialog() {
+          var old = document.querySelector('.qy-campus-overlay');
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+        }
+
+        function campusTablesAsText(campuses, groups) {
+          var lines = ['校区续报数据（口径同教师续报表）', ''];
+          campuses.forEach(function (campus) {
+            lines.push('【' + campus + '】');
+            var dataRows = groups[campus].slice();
+            dataRows.push(campusTotal(dataRows));
+            dataRows.forEach(function (r, i) {
+              var tag = (i === dataRows.length - 1) ? '【合计】' : '';
+              lines.push(tag + r.teacher + '：在籍' + r.total + '人；已缴费' + r.paidCount + '人；' +
+                '续报率' + Number(r.stayRate || 0).toFixed(1) + '%；未续报' + r.unCount + '人');
+              lines.push('  在籍名单：' + campusNames(r.list));
+              lines.push('  已缴费名单：' + campusNames(r.paidList));
+              lines.push('  未续报名单：' + campusNames(r.unList));
+            });
+            lines.push('');
+          });
+          return lines.join('\n');
+        }
+
+        function copyCampusTables(campuses, groups) {
+          var text = campusTablesAsText(campuses, groups);
+          function fallback() {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+            showToast('已复制校区续报数据文本，可粘贴到微信', 4000);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              showToast('已复制校区续报数据文本，可粘贴到微信', 4000);
+            }).catch(fallback);
+          } else fallback();
+        }
+
+        // 校区续报数据 Excel：每校区一个 sheet 风格的分段（共用一张表，校区作为首列分组）
+        function buildCampusXlsx(campuses, groups) {
+          var enc = new TextEncoder();
+          var HEAD = ['校区', '任教老师', '秋季在籍学员数', '秋季在籍学员名单', '已缴费学员数',
+            '已缴费学员名单', '续报率', '未续报学员数', '未续报学员名单'];
+          var rowsXml = [];
+          function cell(ref, val) {
+            if (typeof val === 'number') return '<c r="' + ref + '"><v>' + val + '</v></c>';
+            return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>';
+          }
+          var COLS = 'ABCDEFGHI';
+          var rn = 1;
+          var headRow = '<row r="1">' + HEAD.map(function (h, i) {
+            return cell(COLS[i] + '1', h);
+          }).join('') + '</row>';
+          rowsXml.push(headRow);
+          campuses.forEach(function (campus) {
+            var dataRows = groups[campus].slice();
+            dataRows.push(campusTotal(dataRows));
+            dataRows.forEach(function (r, idx) {
+              rn++;
+              var isTotal = idx === dataRows.length - 1;
+              var vals = [campus, isTotal ? '校区合计（学生去重）' : r.teacher, r.total, campusNames(r.list),
+                r.paidCount, campusNames(r.paidList), Number(r.stayRate || 0).toFixed(1) + '%', r.unCount, campusNames(r.unList)];
+              rowsXml.push('<row r="' + rn + '">' + vals.map(function (v, i) {
+                return cell(COLS[i] + rn, v);
+              }).join('') + '</row>');
+            });
+          });
+          var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<cols>' + [14, 16, 14, 46, 14, 46, 10, 14, 46].map(function (w, i) {
+              return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
+            }).join('') + '</cols><sheetData>' + rowsXml.join('') + '</sheetData></worksheet>';
+          var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '</Types>';
+          var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+            '</Relationships>';
+          var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="校区续报数据" sheetId="1" r:id="rId1"/></sheets></workbook>';
+          var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '</Relationships>';
+          function part(s) { return enc.encode(s); }
+          // 用现有 zip 工具（若存在）；否则退回简易打包（依赖 buildRateXlsxV2 的 zip 实现）
+          return makeZip([
+            { name: '[Content_Types].xml', data: part(ct) },
+            { name: '_rels/.rels', data: part(rels) },
+            { name: 'xl/workbook.xml', data: part(wb) },
+            { name: 'xl/_rels/workbook.xml.rels', data: part(wbRels) },
+            { name: 'xl/worksheets/sheet1.xml', data: part(sheet) },
+          ]);
+        }
+
         function exportRenewalRate(mode) {
           loadExportData()
             .then(function (d) {
@@ -2438,6 +2752,7 @@
           });
           nrWrap.appendChild(nrBtn); nrWrap.appendChild(nrMenu);
           wrap.appendChild(nrWrap);
+          wrap.appendChild(mk('校区续报数据', exportCampusData));
           wrap.appendChild(mk('导出应续报名单', exportShouldRenew));
           wrap.appendChild(mk('导出已购门票名单', exportTickets));
           wrap.appendChild(mk('导出已购门票未续名单', exportNotRenewed));
