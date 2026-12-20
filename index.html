@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200913"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200913">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200928"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200928">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -1625,31 +1625,44 @@
             });
           rows.forEach(function (r, i) { r.rank = i + 1; });
 
-          // 校区续报统计：按「校区 × 老师」聚合，口径与教师表完全一致
+          // 校区续报统计：按「校区 × 老师」聚合，口径与教师表完全一致。
+          // 2026-12-20：隐藏老师（QY_HIDDEN_TEACHERS）不再丢弃，按校区合并成一行「兼职老师」。
           if (campusOut) {
+            function makeCampusRow(cp, teacher, teachers) {
+              // teachers: 要合并的老师名数组（单老师即 [t]）
+              var list = [], wl = [], sl = [];
+              teachers.forEach(function (t) {
+                (campusAll[cp][t] || []).forEach(function (n) { if (list.indexOf(n) < 0) list.push(n); });
+                ((campusWinter[cp] && campusWinter[cp][t]) || []).forEach(function (n) { if (wl.indexOf(n) < 0) wl.push(n); });
+                ((campusSpring[cp] && campusSpring[cp][t]) || []).forEach(function (n) { if (sl.indexOf(n) < 0) sl.push(n); });
+              });
+              var stayMap = {};
+              wl.forEach(function (n) { stayMap[n] = 1; });
+              sl.forEach(function (n) { stayMap[n] = 1; });
+              var paid = list.filter(function (n) { return !!stayMap[n]; });
+              var un = list.filter(function (n) { return !stayMap[n]; });
+              return {
+                campus: cp, teacher: teacher,
+                total: list.length, list: list,
+                paidCount: paid.length, paidList: paid,
+                unCount: un.length, unList: un,
+                stayRate: list.length ? (paid.length / list.length) * 100 : 0,
+              };
+            }
             var campusRows = [];
             Object.keys(campusAll).sort().forEach(function (cp) {
+              var normal = [], hidden = [];
               Object.keys(campusAll[cp]).forEach(function (t) {
-                if (QY_HIDDEN_TEACHERS[t]) return;
-                var list = (campusAll[cp][t] || []).slice();
-                var wl = (campusWinter[cp] && campusWinter[cp][t]) || [];
-                var sl = (campusSpring[cp] && campusSpring[cp][t]) || [];
-                var stayMap = {};
-                wl.forEach(function (n) { stayMap[n] = 1; });
-                sl.forEach(function (n) { stayMap[n] = 1; });
-                var paid = list.filter(function (n) { return !!stayMap[n]; });
-                var un = list.filter(function (n) { return !stayMap[n]; });
-                campusRows.push({
-                  campus: cp, teacher: t,
-                  total: list.length, list: list,
-                  paidCount: paid.length, paidList: paid,
-                  unCount: un.length, unList: un,
-                  stayRate: list.length ? (paid.length / list.length) * 100 : 0,
-                });
+                if (QY_HIDDEN_TEACHERS[t]) hidden.push(t); else normal.push(t);
               });
+              normal.forEach(function (t) { campusRows.push(makeCampusRow(cp, t, [t])); });
+              // 隐藏老师合并为「兼职老师」一行（名单去重）
+              if (hidden.length) campusRows.push(makeCampusRow(cp, '兼职老师', hidden));
             });
             campusRows.sort(function (a, b) {
               if (a.campus !== b.campus) return a.campus.localeCompare(b.campus, 'zh-CN');
+              if (a.teacher === '兼职老师') return 1;   // 兼职老师排在该校区末尾
+              if (b.teacher === '兼职老师') return -1;
               return b.stayRate - a.stayRate || b.total - a.total;
             });
             campusOut.rows = campusRows;
