@@ -8,8 +8,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>青云续报数据展示大屏</title>
     <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612200951"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612200951">
+    <script type="module" crossorigin src="./assets/index-BLnJos2A.js?v=202612302146"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-QXPn1gQb.css?v=202612302146">
     <style>
       /* 教师续报统计：取消内部滚动条，全部展开显示 */
       div[class*="max-h-[60vh]"] {
@@ -2407,7 +2407,7 @@
           });
           hd.appendChild(dl);
           var cp = document.createElement('button');
-          cp.type = 'button'; cp.textContent = '复制表单到微信';
+          cp.type = 'button'; cp.textContent = '复制图片到微信';
           cp.style.cssText = 'border:1px solid #86efac;background:#f0fdf4;color:#15803d;font-size:12px;' +
             'font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer';
           cp.addEventListener('click', function () { copyCampusTables(campuses, groups); });
@@ -2479,41 +2479,148 @@
           if (old && old.parentNode) old.parentNode.removeChild(old);
         }
 
-        function campusTablesAsText(campuses, groups) {
-          var lines = ['校区续报数据（口径同教师续报表）', ''];
-          campuses.forEach(function (campus) {
-            lines.push('【' + campus + '】');
+        // 校区续报数据图片：与「续报率计算」「未续报学员名单」一致，复制 PNG 图片而非纯文本
+        function drawCampusCanvas(campuses, groups) {
+          var COLS = [
+            { w: 148 }, { w: 88 }, { w: 400 }, { w: 88 }, { w: 400 }, { w: 78 }, { w: 88 }, { w: 400 },
+          ];
+          var HEAD = ['任教老师', '秋季在籍学员数', '秋季在籍学员名单', '已缴费学员数', '已缴费学员名单',
+            '续报率', '未续报学员数', '未续报学员名单'];
+          var W = COLS.reduce(function (a, c) { return a + c.w; }, 0);
+          var LIST_FONT = '12px "Microsoft YaHei", "PingFang SC", sans-serif';
+          var TITLE_H = 54, CAMPUS_H = 32, HEAD_H = 34, LINE_H = 18;
+          var probe = document.createElement('canvas').getContext('2d');
+          function wrapNames(list, colIdx) {
+            probe.font = LIST_FONT;
+            var maxW = COLS[colIdx].w - 16, cur = '', lines = [];
+            for (var i = 0; i < (list || []).length; i++) {
+              var nm = list[i];
+              // 分隔符看「当前行是否已有名字」，不能用 lines.length（换行前恒为 0）
+              var seg = (cur ? '、' : '') + nm;
+              if (probe.measureText(cur + seg).width > maxW && cur) {
+                lines.push(cur); cur = nm;
+              } else cur += seg;
+            }
+            if (cur) lines.push(cur);
+            if (!lines.length) lines = ['—'];
+            return lines;
+          }
+          var sections = campuses.map(function (campus) {
             var dataRows = groups[campus].slice();
             dataRows.push(campusTotal(dataRows));
-            dataRows.forEach(function (r, i) {
-              var tag = (i === dataRows.length - 1) ? '【合计】' : '';
-              lines.push(tag + r.teacher + '：在籍' + r.total + '人；已缴费' + r.paidCount + '人；' +
-                '续报率' + Number(r.stayRate || 0).toFixed(1) + '%；未续报' + r.unCount + '人');
-              lines.push('  在籍名单：' + campusNames(r.list));
-              lines.push('  已缴费名单：' + campusNames(r.paidList));
-              lines.push('  未续报名单：' + campusNames(r.unList));
+            var layouts = dataRows.map(function (r) {
+              var l1 = wrapNames(r.list, 2), l2 = wrapNames(r.paidList, 4), l3 = wrapNames(r.unList, 7);
+              var n = Math.max(l1.length, l2.length, l3.length, 2);
+              return { lines: [l1, l2, l3], h: Math.max(40, n * LINE_H + 12) };
             });
-            lines.push('');
+            return {
+              campus: campus, rows: dataRows, layouts: layouts,
+              h: CAMPUS_H + HEAD_H + layouts.reduce(function (a, l) { return a + l.h; }, 0) + 10,
+            };
           });
-          return lines.join('\n');
+          var H = TITLE_H + sections.reduce(function (a, s) { return a + s.h; }, 0) + 6;
+          var dpr = 2;
+          var cv = document.createElement('canvas');
+          cv.width = W * dpr; cv.height = H * dpr;
+          var g = cv.getContext('2d');
+          g.scale(dpr, dpr);
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+          g.textBaseline = 'middle'; g.textAlign = 'left';
+          g.fillStyle = '#0f172a';
+          g.font = 'bold 17px "Microsoft YaHei", "PingFang SC", sans-serif';
+          g.fillText('校区续报数据', 16, TITLE_H / 2 + 2);
+          g.font = '11px "Microsoft YaHei", "PingFang SC", sans-serif';
+          g.fillStyle = '#64748b';
+          g.fillText('口径同教师续报表 · 兼职老师已合并 · 末行按学生去重', 140, TITLE_H / 2 + 2);
+
+          var y = TITLE_H;
+          sections.forEach(function (sec) {
+            g.fillStyle = '#e0f2fe';
+            g.fillRect(0, y, W, CAMPUS_H);
+            g.fillStyle = '#0c4a6e';
+            g.font = 'bold 13px "Microsoft YaHei", "PingFang SC", sans-serif';
+            g.textAlign = 'left';
+            g.fillText(sec.campus + '（' + (sec.rows.length - 1) + ' 位老师）', 12, y + CAMPUS_H / 2);
+            y += CAMPUS_H;
+
+            var x = 0;
+            g.fillStyle = '#f1f5f9';
+            g.fillRect(0, y, W, HEAD_H);
+            g.font = 'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+            g.fillStyle = '#1e293b'; g.textAlign = 'center';
+            for (var c = 0; c < HEAD.length; c++) {
+              g.fillText(HEAD[c], x + COLS[c].w / 2, y + HEAD_H / 2);
+              x += COLS[c].w;
+            }
+            g.strokeStyle = '#cbd5e1'; g.lineWidth = 1;
+            g.strokeRect(0.5, y + 0.5, W - 1, HEAD_H - 1);
+            y += HEAD_H;
+
+            sec.rows.forEach(function (r, i) {
+              var lay = sec.layouts[i], h = lay.h;
+              var isTotal = i === sec.rows.length - 1;
+              g.fillStyle = isTotal ? '#fef3c7' : (i % 2 === 1 ? '#f8fafc' : '#ffffff');
+              g.fillRect(0, y, W, h);
+              var vals = [r.teacher, String(r.total), '', String(r.paidCount), '',
+                Number(r.stayRate || 0).toFixed(1) + '%', String(r.unCount), ''];
+              var cx = 0;
+              g.font = (isTotal ? 'bold ' : '') + '12px "Microsoft YaHei", "PingFang SC", sans-serif';
+              for (var c = 0; c < vals.length; c++) {
+                if (vals[c]) {
+                  g.fillStyle = (c === 5) ? '#059669' : '#0f172a';
+                  g.textAlign = (c === 0) ? 'left' : 'center';
+                  g.fillText(vals[c], c === 0 ? cx + 8 : cx + COLS[c].w / 2, y + h / 2);
+                }
+                cx += COLS[c].w;
+              }
+              g.font = (isTotal ? 'bold ' : '') + LIST_FONT;
+              var listCols = [2, 4, 7], listColors = ['#0f172a', '#0f172a', '#b91c1c'];
+              for (var k = 0; k < listCols.length; k++) {
+                var ci = listCols[k], lines = lay.lines[k];
+                var lx = COLS.slice(0, ci).reduce(function (a, cc) { return a + cc.w; }, 0);
+                g.fillStyle = listColors[k]; g.textAlign = 'left';
+                var ty = y + (h - lines.length * LINE_H) / 2 + 2;
+                lines.forEach(function (ln) { g.fillText(ln, lx + 8, ty); ty += LINE_H; });
+              }
+              g.strokeStyle = isTotal ? '#f59e0b' : '#e2e8f0';
+              g.beginPath(); g.moveTo(0, y + h + 0.5); g.lineTo(W, y + h + 0.5); g.stroke();
+              y += h;
+            });
+            y += 10;
+          });
+          return cv;
         }
 
         function copyCampusTables(campuses, groups) {
-          var text = campusTablesAsText(campuses, groups);
-          function fallback() {
-            var ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.cssText = 'position:fixed;left:-9999px;top:0';
-            document.body.appendChild(ta); ta.select();
-            try { document.execCommand('copy'); } catch (e) {}
-            document.body.removeChild(ta);
-            showToast('已复制校区续报数据文本，可粘贴到微信', 4000);
+          var cv = drawCampusCanvas(campuses, groups);
+          function saveImage(blob) {
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = '校区续报数据_' + stamp() + '.png';
+            document.body.appendChild(a); a.click();
+            window.setTimeout(function () {
+              URL.revokeObjectURL(a.href);
+              if (a.parentNode) a.parentNode.removeChild(a);
+            }, 1500);
           }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(function () {
-              showToast('已复制校区续报数据文本，可粘贴到微信', 4000);
-            }).catch(fallback);
-          } else fallback();
+          cv.toBlob(function (blob) {
+            if (!blob) return alert('图片生成失败，请重试');
+            if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+              navigator.clipboard
+                .write([new ClipboardItem({ 'image/png': blob })])
+                .then(function () {
+                  showToast('已复制校区续报数据图片\n正在唤起微信：若弹出「是否打开 Weixin」请点允许；\n若微信没自动弹出，请手动切到微信，选好联系人后按 Ctrl+V', 7000);
+                  window.setTimeout(openWeChatWindow, 250);
+                })
+                .catch(function () {
+                  saveImage(blob);
+                  showToast('复制到剪贴板失败，已改为下载图片（可直接拖进微信）', 6000);
+                });
+            } else {
+              saveImage(blob);
+              showToast('当前浏览器不支持复制图片，已改为下载图片（可直接拖进微信）', 6000);
+            }
+          }, 'image/png');
         }
 
         // 校区续报数据 Excel：每校区一个 sheet 风格的分段（共用一张表，校区作为首列分组）
